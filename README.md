@@ -72,8 +72,8 @@ A deployable prototype of a secure compute node that demonstrates provider-contr
 
 ## Deliverables
 
-- [ ] **Working compute node software** with registration, heartbeat, lease, execution, and drain lifecycle
-- [ ] **Single-machine demonstration:** node registers, receives a lease, runs allowlisted inference containers, reports completion, and drains cleanly
+- [x] **Working compute node software** with registration, heartbeat, lease, execution, and drain lifecycle — local lease/Podman path, `node-agent -serve`, registration/heartbeat when a coordinator URL is set; coordinator **offer polling** is still open ([docs/way-forward.md](docs/way-forward.md))
+- [x] **Single-machine demonstration:** node accepts a lease, runs an allowlisted container, reports completion, and drains cleanly — [docs/single-machine-demo.md](docs/single-machine-demo.md) and [`scripts/demo-single-machine.sh`](scripts/demo-single-machine.sh) (optional registration/heartbeat when Project 7b is reachable)
 - [x] **Security checklist** covering protections such as rootless containers, image pinning, host isolation, and resource limits — [docs/security-checklist.md](docs/security-checklist.md)
 - [x] **Provider configuration guide** explaining setup, controls, and reclaim procedures — [docs/provider-guide.md](docs/provider-guide.md)
 - [x] **Failure-case documentation** covering container crashes, lost heartbeat, and emergency reclaim — [docs/failure-cases.md](docs/failure-cases.md)
@@ -83,7 +83,7 @@ A deployable prototype of a secure compute node that demonstrates provider-contr
 1. Follow the [provider configuration guide](docs/provider-guide.md).
 2. Copy [examples/allowlist.json](examples/allowlist.json) and replace the
    placeholder digest with an approved image.
-3. Run a single offer or `node-agent -serve` with `gpu-ctl` as described in the guide.
+3. Run the [single-machine demo](docs/single-machine-demo.md) (`./scripts/demo-single-machine.sh`), or a single offer / `node-agent -serve` with `gpu-ctl` as in the guide.
 4. Before lending hardware, complete the [security checklist](docs/security-checklist.md)
    and review [failure cases](docs/failure-cases.md).
 

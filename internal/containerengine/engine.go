@@ -134,16 +134,12 @@ func (engine *Engine) launch(
 		return nil, context.DeadlineExceeded
 	}
 	seconds := max(1, int(lifetime.Seconds()))
-	args := []string{"create",
-		"--name=" + workload.name, "--pull=never", "--restart=no",
-		"--userns=nomap", "--user=65534:65534", "--cap-drop=ALL",
-		"--security-opt=no-new-privileges", "--network=none",
-		"--pid=private", "--ipc=private", "--uts=private",
-		"--read-only", "--read-only-tmpfs=false", "--image-volume=ignore",
-		"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
-		"--pids-limit=128", "--cpus=1", "--memory=" + memory, "--memory-swap=" + memory,
+	args := []string{"create", "--name=" + workload.name, "--pull=never", "--restart=no"}
+	args = append(args, BaseIsolationFlags()...)
+	args = append(args,
+		"--pids-limit=128", "--cpus=1", "--memory="+memory, "--memory-swap="+memory,
 		"--ulimit=nofile=1024:1024", "--http-proxy=false",
-		"--health-cmd=none", "--timeout=" + strconv.Itoa(seconds)}
+		"--health-cmd=none", "--timeout="+strconv.Itoa(seconds))
 	if workspace != nil {
 		args = append(args,
 			"--volume="+modelVolume+":/models:ro",
