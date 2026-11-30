@@ -171,7 +171,7 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 		return "", nil
 	}
 
-	request := &lease.InferenceRequest{Prompt: "hello", RequireGPU: true}
+	request := &lease.InferenceRequest{Prompt: "hello", RequireGPU: true, GPUDevice: "nvidia.com/gpu=0"}
 	workload, err := engine.LaunchRequest(context.Background(), testDigest, request)
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 	if _, err := workload.Wait(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"--device=nvidia.com/gpu=all", "--env=OLLAMA_JOB_REQUIRE_GPU=1"} {
+	for _, want := range []string{"--device=nvidia.com/gpu=0", "--env=OLLAMA_JOB_REQUIRE_GPU=1"} {
 		found := false
 		for _, arg := range create {
 			if arg == want {
@@ -193,6 +193,20 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 		if !found {
 			t.Errorf("missing GPU flag %s in %v", want, create)
 		}
+	}
+}
+
+func TestLaunchRequestRejectsAllGPUs(t *testing.T) {
+	engine := testEngine(t)
+	engine.run = func(context.Context, ...string) (string, error) {
+		t.Fatal("called Podman before GPU selection validation")
+		return "", nil
+	}
+	_, err := engine.LaunchRequest(context.Background(), testDigest, &lease.InferenceRequest{
+		Prompt: "hello", RequireGPU: true, GPUDevice: "nvidia.com/gpu=all",
+	})
+	if err == nil || !strings.Contains(err.Error(), "provider-selected NVIDIA CDI device is invalid") {
+		t.Fatalf("error = %v", err)
 	}
 }
 
@@ -206,6 +220,7 @@ func TestLaunchRequestRefusesGPUWithoutCDI(t *testing.T) {
 	_, err := engine.LaunchRequest(context.Background(), testDigest, &lease.InferenceRequest{
 		Prompt:     "hello",
 		RequireGPU: true,
+		GPUDevice:  "nvidia.com/gpu=0",
 	})
 	if err == nil || !strings.Contains(err.Error(), "NVIDIA CDI device is unavailable") {
 		t.Fatalf("error = %v", err)

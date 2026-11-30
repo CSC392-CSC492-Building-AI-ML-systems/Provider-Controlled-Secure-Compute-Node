@@ -63,11 +63,12 @@ restricted=(
 
 gpu=${SMOKE_GPU:-0}
 if [[ $gpu == 1 ]]; then
+    gpu_device=${SMOKE_GPU_DEVICE:-nvidia.com/gpu=0}
     # Confirms Podman can resolve the CDI device before the real tests run.
-    podman --remote=false run --rm --device=nvidia.com/gpu=all --entrypoint=/bin/true "$image" ||
+    podman --remote=false run --rm --device="$gpu_device" --entrypoint=/bin/true "$image" ||
         fail "SMOKE_GPU=1 needs the NVIDIA Container Toolkit and CDI specs; see README.md"
     # OLLAMA_JOB_REQUIRE_GPU makes job mode fail with exit code 32 on CPU fallback.
-    restricted+=(--device=nvidia.com/gpu=all --env=OLLAMA_JOB_REQUIRE_GPU=1)
+    restricted+=(--device="$gpu_device" --env=OLLAMA_JOB_REQUIRE_GPU=1)
 fi
 
 if [[ ${SKIP_BUILD:-0} != 1 ]]; then

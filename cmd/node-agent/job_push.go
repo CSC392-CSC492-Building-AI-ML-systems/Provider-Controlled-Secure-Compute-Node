@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/allowlist"
@@ -23,7 +25,10 @@ type jobPushOptions struct {
 	tlsKey       string
 	ollamaDigest string
 	requireGPU   bool
+	gpuDevice    string
 }
+
+var providerGPUDevicePattern = regexp.MustCompile(`^nvidia\.com/gpu=[A-Za-z0-9_.:-]+$`)
 
 func registerJobPushFlags(flags *flag.FlagSet) *jobPushOptions {
 	opts := new(jobPushOptions)
@@ -32,6 +37,7 @@ func registerJobPushFlags(flags *flag.FlagSet) *jobPushOptions {
 	flags.StringVar(&opts.tlsKey, "job-tls-key", "", "TLS private key PEM for the requester API")
 	flags.StringVar(&opts.ollamaDigest, "job-ollama-digest", "", "allowlisted digest for requester Ollama prompt jobs")
 	flags.BoolVar(&opts.requireGPU, "job-require-gpu", false, "require NVIDIA GPU inference for requester Ollama jobs")
+	flags.StringVar(&opts.gpuDevice, "job-gpu-device", "", "provider-selected NVIDIA CDI device (for example nvidia.com/gpu=0)")
 	return opts
 }
 
@@ -58,6 +64,15 @@ func (opts jobPushOptions) validate(serveMode bool) error {
 	if opts.requireGPU && opts.ollamaDigest == "" {
 		return errors.New("-job-require-gpu requires -job-ollama-digest")
 	}
+	if opts.gpuDevice != "" && opts.ollamaDigest == "" {
+		return errors.New("-job-gpu-device requires -job-ollama-digest")
+	}
+	if opts.requireGPU && opts.gpuDevice == "" {
+		return errors.New("-job-require-gpu requires -job-gpu-device")
+	}
+	if opts.gpuDevice != "" && (!providerGPUDevicePattern.MatchString(opts.gpuDevice) || strings.HasSuffix(opts.gpuDevice, "=all")) {
+		return errors.New("-job-gpu-device must identify one provider-selected NVIDIA CDI GPU, not all GPUs")
+	}
 	return jobpush.ValidateToken(os.Getenv(jobpush.TokenEnv))
 }
 
@@ -71,7 +86,7 @@ func startJobPush(ctx context.Context, opts jobPushOptions, manager *lease.Manag
 		}
 	}
 	server := &http.Server{
-		Handler:           jobpush.Handler(manager, reporter, os.Getenv(jobpush.TokenEnv), opts.ollamaDigest, opts.requireGPU, logger),
+		Handler:           jobpush.Handler(manager, reporter, os.Getenv(jobpush.TokenEnv), opts.ollamaDigest, opts.requireGPU, opts.gpuDevice, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       30 * time.Second,

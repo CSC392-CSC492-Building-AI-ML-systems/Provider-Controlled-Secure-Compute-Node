@@ -40,13 +40,15 @@ func New(checker *allowlist.Checker) *Engine {
 // transports, short-name resolution and command-line options at this boundary.
 var referencePattern = regexp.MustCompile(`^(localhost|[a-z0-9]+([.-][a-z0-9]+)+)(:[0-9]+)?/[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*@sha256:[a-f0-9]{64}$`)
 
+var nvidiaCDIDevicePattern = regexp.MustCompile(`^nvidia\.com/gpu=[A-Za-z0-9_.:-]+$`)
+
 const modelVolume = "ollama-models"
 
 // Launch pulls the approved image, creates an isolated container, then starts it.
 // A deadline limits container lifetime via conmon even if the agent exits.
 // Without a deadline the maximum runtime is one hour.
 func (engine *Engine) Launch(ctx context.Context, digest string) (lease.Workload, error) {
-	return engine.launch(ctx, digest, nil, "512m", false)
+	return engine.launch(ctx, digest, nil, "512m", false, "")
 }
 
 // LaunchRequest runs a curated inference workload with its provider-owned
@@ -67,7 +69,7 @@ func (engine *Engine) LaunchRequest(
 		_ = workspace.Remove()
 		return nil, err
 	}
-	return engine.launch(ctx, digest, workspace, "2g", request.RequireGPU)
+	return engine.launch(ctx, digest, workspace, "2g", request.RequireGPU, request.GPUDevice)
 }
 
 func (engine *Engine) launch(
@@ -76,6 +78,7 @@ func (engine *Engine) launch(
 	workspace *jobworkspace.Workspace,
 	memory string,
 	requireGPU bool,
+	gpuDevice string,
 ) (lease.Workload, error) {
 	retainWorkspace := false
 	defer func() {
@@ -96,6 +99,9 @@ func (engine *Engine) launch(
 	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	if requireGPU {
+		if !nvidiaCDIDevicePattern.MatchString(gpuDevice) || strings.HasSuffix(gpuDevice, "=all") {
+			return nil, fmt.Errorf("refusing to launch: provider-selected NVIDIA CDI device is invalid: %q", gpuDevice)
+		}
 		if engine.cdiReady == nil {
 			return nil, errors.New("refusing to launch: CDI detection is not configured")
 		}
@@ -148,7 +154,7 @@ func (engine *Engine) launch(
 		)
 	}
 	if requireGPU {
-		args = append(args, "--device=nvidia.com/gpu=all", "--env=OLLAMA_JOB_REQUIRE_GPU=1")
+		args = append(args, "--device="+gpuDevice, "--env=OLLAMA_JOB_REQUIRE_GPU=1")
 	}
 	if engine.Output == nil {
 		args = append(args, "--log-driver=none")

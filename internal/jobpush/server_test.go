@@ -74,7 +74,7 @@ func newTestServer(t *testing.T, runner testRunner, ollama string) (*httptest.Se
 	recorder := make(testRecorder, 4)
 	reporter := &Reporter{Coordinator: recorder}
 	manager := lease.NewManager(checker, runner, reporter)
-	server := httptest.NewServer(Handler(manager, reporter, token, ollama, true, log.New(io.Discard, "", 0)))
+	server := httptest.NewServer(Handler(manager, reporter, token, ollama, true, "nvidia.com/gpu=0", log.New(io.Discard, "", 0)))
 	server.Client().Timeout = 5 * time.Second
 	t.Cleanup(server.Close)
 	return server, manager, recorder
