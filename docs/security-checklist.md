@@ -27,7 +27,8 @@ See [Allowlist](allowlist.md) and [examples/allowlist.json](../examples/allowlis
 - [ ] Container networking is disabled (no ports, no host LAN access from the job).
 - [ ] No host bind mounts except the engine-managed temporary workspace.
 - [ ] Root filesystem is read-only; `/tmp` is a bounded `noexec` tmpfs.
-- [ ] All Linux capabilities are dropped; no-new-privileges remains in effect.
+- [ ] All Linux capabilities are dropped; no-new-privileges remains in effect
+      (dashboard probe `privilege_dropping` should pass when the live agent is up).
 - [ ] PID / IPC / UTS namespaces stay private to the container.
 
 See [Podman execution — container policy](podman-execution.md#container-policy-and-cleanup).
