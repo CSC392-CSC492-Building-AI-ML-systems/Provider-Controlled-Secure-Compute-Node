@@ -144,9 +144,10 @@ fields are rejected, so a typo fails loudly instead of falling back to a default
 | `api_key` | none | Sent as `X-API-Key`; prefer `NODE_API_KEY` |
 
 On startup the agent discovers NVIDIA GPUs with `nvidia-smi`, AMD and Intel
-GPUs with `vulkaninfo`, and the rootless Podman runtime. It registers `gpu_model`, `vram_mb`, `driver_version`, and `runtimes` (R4). It
-refuses leases until registration succeeds, then heartbeats on its own
-goroutine. Heartbeat loss reclaims the current job and blocks new leases
+GPUs with `vulkaninfo`, and the rootless Podman runtime. It selects a GPU with
+a passthrough path and registers `gpu_model`, `vram_mb`, `driver_version`, and
+`runtimes` (R4). It refuses leases until registration succeeds, then
+heartbeats on its own goroutine. Heartbeat loss reclaims the current job and blocks new leases
 until recovery. See [Failure cases](failure-cases.md#lost-heartbeat--coordinator-unreachable).
 
 The agent refuses to start when it cannot register honestly:

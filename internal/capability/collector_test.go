@@ -19,11 +19,55 @@ func TestVulkanCapabilitiesFollowLaunchPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		addVulkanCapabilities(&report, gpus, useProviderUID)
+		addGPUCapabilities(&report, gpus, CDIUnavailable, useProviderUID)
 		first := report.GPUs[0]
 		if first.RenderNode != device.RenderNode || report.Driver.Version != device.DriverVersion ||
 			first.PassthroughUnavailable || report.GPUs[1].PassthroughUnavailable == useProviderUID {
 			t.Fatalf("Vulkan capability ordering with useProviderUID=%t: %+v", useProviderUID, report)
+		}
+	}
+}
+
+func TestNVIDIACapabilitiesRequireAUsableCDIPath(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		cdi               CDIStatus
+		nvidiaUnavailable bool
+		firstGPU          string
+	}{
+		{"missing CDI", CDIUnavailable, true, "Intel GPU"},
+		{"unverified CDI", CDIUnverified, false, "Intel GPU"},
+		{"confirmed CDI", CDIAvailable, false, "NVIDIA GPU"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := dashboard.CapabilityReport{
+				GPUs:     []dashboard.GPU{{Name: "NVIDIA GPU"}},
+				Driver:   dashboard.DriverInfo{Version: "560"},
+				Runtimes: dashboard.Runtimes{Podman: dashboard.PodmanInfo{Installed: true, Rootless: true, OCIRuntime: "crun"}},
+			}
+			addGPUCapabilities(&report, []VulkanGPU{
+				{GPU: dashboard.GPU{Name: "Intel GPU", RenderNode: "/dev/dri/renderD128"}, DriverVersion: "25", Access: VulkanGroupAccess},
+			}, tc.cdi, false)
+			if report.GPUs[0].Name != tc.firstGPU || report.GPUs[0].PassthroughUnavailable {
+				t.Fatalf("unexpected first GPU: %+v", report.GPUs)
+			}
+			for _, gpu := range report.GPUs {
+				if gpu.Name == "NVIDIA GPU" && gpu.PassthroughUnavailable != tc.nvidiaUnavailable {
+					t.Errorf("NVIDIA GPU = %+v", gpu)
+				}
+			}
+		})
+	}
+}
+
+func TestGPUCapabilitiesMarkAllDevicesUnavailableWithoutAccess(t *testing.T) {
+	report := dashboard.CapabilityReport{GPUs: []dashboard.GPU{{Name: "NVIDIA GPU"}}}
+	addGPUCapabilities(&report, []VulkanGPU{
+		{GPU: dashboard.GPU{Name: "Intel GPU", RenderNode: "/dev/dri/renderD128"}, Access: VulkanProviderAccess},
+	}, CDIUnavailable, false)
+	for _, gpu := range report.GPUs {
+		if !gpu.PassthroughUnavailable {
+			t.Errorf("GPU without an available launch path: %+v", gpu)
 		}
 	}
 }

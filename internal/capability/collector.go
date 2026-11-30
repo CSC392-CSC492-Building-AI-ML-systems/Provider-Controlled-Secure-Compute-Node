@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"sort"
@@ -39,17 +40,17 @@ func (c *GPUCollector) Capabilities(ctx context.Context) (dashboard.CapabilityRe
 	if vulkanErr != nil {
 		report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "vulkan", Error: vulkanErr.Error()})
 	}
-	addVulkanCapabilities(&report, vulkanGPUs, c.vulkanUseProviderUID)
+	addGPUCapabilities(&report, vulkanGPUs, NVIDIACDIStatus(report.Runtimes.CDI), c.vulkanUseProviderUID)
 	return report, nil
 }
 
 // Put devices that satisfy the launch policy first without hiding detected
 // hardware from the dashboard. The coordinator receives the first usable GPU.
-func addVulkanCapabilities(report *dashboard.CapabilityReport, vulkanGPUs []VulkanGPU, useProviderUID bool) {
-	if len(vulkanGPUs) == 0 {
-		return
-	}
+func addGPUCapabilities(report *dashboard.CapabilityReport, vulkanGPUs []VulkanGPU, cdi CDIStatus, useProviderUID bool) {
 	var accessErr error
+	for i := range report.GPUs {
+		report.GPUs[i].PassthroughUnavailable = cdi == CDIUnavailable
+	}
 	for i := range vulkanGPUs {
 		gpu := &vulkanGPUs[i]
 		_, err := gpu.accessFlags(report.Runtimes.Podman.OCIRuntime, useProviderUID)
@@ -58,14 +59,31 @@ func addVulkanCapabilities(report *dashboard.CapabilityReport, vulkanGPUs []Vulk
 			accessErr = err
 		}
 	}
+	if len(report.GPUs) == 0 && cdi == CDIAvailable {
+		// The engine selects NVIDIA, but no model/memory data was collected
+		// for that device. Avoid registering a different GPU in its place.
+		accessErr = errors.New("the selected NVIDIA CDI device has no capability data; check nvidia-smi")
+		for i := range vulkanGPUs {
+			vulkanGPUs[i].PassthroughUnavailable = true
+		}
+	}
 	sort.SliceStable(vulkanGPUs, func(i, j int) bool {
 		return !vulkanGPUs[i].PassthroughUnavailable && vulkanGPUs[j].PassthroughUnavailable
 	})
-	vulkanReady := !vulkanGPUs[0].PassthroughUnavailable
-	if !vulkanReady && len(report.GPUs) == 0 {
-		report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "vulkan_access", Error: accessErr.Error()})
+	vulkanReady := len(vulkanGPUs) > 0 && !vulkanGPUs[0].PassthroughUnavailable
+	nvidiaReady := len(report.GPUs) > 0 && cdi != CDIUnavailable
+	if !vulkanReady && !nvidiaReady {
+		if accessErr != nil {
+			report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "gpu_access", Error: accessErr.Error()})
+		}
+		if len(report.GPUs) > 0 {
+			report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "gpu_access", Error: "NVIDIA CDI device nvidia.com/gpu=all is unavailable"})
+		}
 	}
-	vulkanFirst := len(report.GPUs) == 0 || (vulkanReady && NVIDIACDIStatus(report.Runtimes.CDI) != CDIAvailable)
+	if len(vulkanGPUs) == 0 {
+		return
+	}
+	vulkanFirst := len(report.GPUs) == 0 || (vulkanReady && cdi != CDIAvailable)
 	if vulkanFirst {
 		report.Driver = dashboard.DriverInfo{Version: vulkanGPUs[0].DriverVersion}
 	}

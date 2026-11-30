@@ -13,6 +13,7 @@ export function StatusCards() {
   const live = metrics.data?.gpus.find((m) => m.uuid === gpu?.uuid)
   const podman = caps.data?.runtimes.podman
   const cdi = caps.data?.runtimes.cdi
+  const nvidiaCDI = cdi?.devices.includes('nvidia.com/gpu=all') ? 'nvidia.com/gpu=all' : 'CDI unverified'
 
   return (
     <section className="cards">
@@ -55,7 +56,9 @@ export function StatusCards() {
           </>
         ) : (
           <>
-            <div className="value">{cdi ? (cdi.available ? cdi.devices.at(-1) ?? 'CDI' : 'unavailable') : '-'}</div>
+            <div className="value">
+              {gpu ? (gpu.passthrough_unavailable ? 'CDI unavailable' : nvidiaCDI) : (caps.data ? 'no GPU' : '-')}
+            </div>
             <div className="sub">
               driver {caps.data?.driver.version || '-'} | CUDA {caps.data?.driver.cuda_version || '-'}
             </div>
