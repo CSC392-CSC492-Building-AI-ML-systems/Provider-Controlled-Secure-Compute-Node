@@ -189,7 +189,7 @@ func TestRequesterStreamsAndHonorsDrain(t *testing.T) {
 
 func TestRequesterOllamaResultIsPrivate(t *testing.T) {
 	server, _, reports := newTestServer(t, func(gotDigest string, request *lease.InferenceRequest) (lease.Workload, error) {
-		if gotDigest != digest || request == nil || request.Prompt != "What is a GPU?" || !request.RequireGPU {
+		if gotDigest != digest || request == nil || request.Prompt != "What is a GPU?" || !request.RequireGPU || request.GPUDevice != "nvidia.com/gpu=0" {
 			t.Errorf("unexpected inference launch: %q, %+v", gotDigest, request)
 		}
 		return &testWorkload{response: &lease.InferenceResponse{Status: "ok", Response: "generated text", Processor: "gpu"}}, nil

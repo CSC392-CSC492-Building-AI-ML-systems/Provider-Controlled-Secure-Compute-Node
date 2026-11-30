@@ -90,6 +90,7 @@ func TestLaunchIsolationAndWait(t *testing.T) {
 
 func TestLaunchRequestUsesInferenceWorkspaceAndOllamaPolicy(t *testing.T) {
 	engine := testEngine(t)
+	engine.cdiReady = func(context.Context) (bool, error) { return true, nil }
 	var calls [][]string
 	engine.run = func(_ context.Context, args ...string) (string, error) {
 		calls = append(calls, args)
@@ -103,7 +104,7 @@ func TestLaunchRequestUsesInferenceWorkspaceAndOllamaPolicy(t *testing.T) {
 		}
 	}
 
-	request := &lease.InferenceRequest{Prompt: "hello"}
+	request := &lease.InferenceRequest{Prompt: "hello", RequireGPU: true, GPUDevice: "nvidia.com/gpu=0"}
 	workload, err := engine.LaunchRequest(context.Background(), testDigest, request)
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +120,9 @@ func TestLaunchRequestUsesInferenceWorkspaceAndOllamaPolicy(t *testing.T) {
 	}
 	if !strings.Contains(string(contents), `"prompt":"hello"`) {
 		t.Fatalf("request = %s", contents)
+	}
+	if strings.Contains(string(contents), "GPUDevice") || strings.Contains(string(contents), "RequireGPU") || strings.Contains(string(contents), "nvidia.com/gpu") {
+		t.Fatalf("provider GPU policy leaked into request file: %s", contents)
 	}
 	if err := os.WriteFile(owned.workspace.ResponsePath(), []byte(`{"status":"ok","model":"tinyllama:1.1b","response":"world","done_reason":"stop","processor":"cpu"}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -193,6 +197,68 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 		if !found {
 			t.Errorf("missing GPU flag %s in %v", want, create)
 		}
+	}
+	for _, arg := range create {
+		if strings.HasPrefix(arg, "--device=") && arg != "--device=nvidia.com/gpu=0" {
+			t.Fatalf("unexpected GPU device exposed: %s", arg)
+		}
+	}
+}
+
+func TestLaunchRequestDoesNotExposeGPUWhenNotRequired(t *testing.T) {
+	engine := testEngine(t)
+	var create []string
+	engine.run = func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "create" {
+			create = append([]string(nil), args...)
+		}
+		if args[0] == "info" {
+			return "true", nil
+		}
+		if args[0] == "wait" {
+			return "0", nil
+		}
+		return "", nil
+	}
+	workload, err := engine.LaunchRequest(context.Background(), testDigest, &lease.InferenceRequest{
+		Prompt: "hello", GPUDevice: "nvidia.com/gpu=0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned := workload.(*Workload)
+	if err := os.WriteFile(owned.workspace.ResponsePath(), []byte(`{"status":"ok","model":"tinyllama:1.1b","response":"world","processor":"cpu"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workload.Wait(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range create {
+		if strings.HasPrefix(arg, "--device=") || arg == "--env=OLLAMA_JOB_REQUIRE_GPU=1" {
+			t.Fatalf("GPU policy leaked into a CPU job: %s", arg)
+		}
+	}
+}
+
+func TestLaunchRequestRejectsInvalidGPUDevicesBeforeCDI(t *testing.T) {
+	for _, device := range []string{"", "nvidia.com/gpu=all", "nvidia.com/gpu=0,nvidia.com/gpu=1", "nvidia.com/gpu=0 --env=X=Y", "amd.com/gpu=0"} {
+		t.Run(device, func(t *testing.T) {
+			engine := testEngine(t)
+			engine.cdiReady = func(context.Context) (bool, error) {
+				t.Fatal("CDI was checked before validating the selected device")
+				return false, nil
+			}
+			engine.run = func(context.Context, ...string) (string, error) {
+				t.Fatal("Podman was called before validating the selected device")
+				return "", nil
+			}
+			_, err := engine.LaunchRequest(context.Background(), testDigest, &lease.InferenceRequest{
+				Prompt: "hello", RequireGPU: true, GPUDevice: device,
+			})
+			if err == nil || !strings.Contains(err.Error(), "provider-selected NVIDIA CDI device is invalid") {
+				t.Fatalf("error = %v", err)
+			}
+		})
 	}
 }
 
