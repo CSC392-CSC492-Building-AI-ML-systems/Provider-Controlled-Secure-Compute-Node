@@ -7,11 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/allowlist"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/capability"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/lease"
 )
 
@@ -196,11 +199,12 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 	}
 }
 
-func TestLaunchRequestRefusesGPUWithoutCDI(t *testing.T) {
+func TestLaunchRequestRefusesGPUWithoutDevices(t *testing.T) {
 	engine := testEngine(t)
 	engine.cdiReady = func(context.Context) (bool, error) { return false, nil }
+	engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) { return nil, nil }
 	engine.run = func(context.Context, ...string) (string, error) {
-		t.Fatal("called Podman before CDI validation")
+		t.Fatal("called Podman without GPU devices")
 		return "", nil
 	}
 	_, err := engine.LaunchRequest(context.Background(), testDigest, &lease.InferenceRequest{
@@ -209,6 +213,65 @@ func TestLaunchRequestRefusesGPUWithoutCDI(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "NVIDIA CDI device is unavailable") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		useProviderUID bool
+		namespace      string
+	}{
+		{"group", false, "--userns=nomap"},
+		{"user ACL", true, "--userns=keep-id:uid=65534,gid=65534"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := testEngine(t)
+			engine.VulkanUseProviderUID = tc.useProviderUID
+			engine.cdiReady = func(context.Context) (bool, error) { return false, errors.New("NVIDIA CDI unavailable") }
+			engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) {
+				return []capability.VulkanGPU{
+					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}},
+					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD130"}},
+				}, nil
+			}
+			var create []string
+			engine.run = func(_ context.Context, args ...string) (string, error) {
+				if args[0] == "info" {
+					return "true", nil
+				}
+				if args[0] == "create" {
+					create = args
+				}
+				return "", nil
+			}
+			workload, err := engine.LaunchRequest(context.Background(), testDigest, &lease.InferenceRequest{Prompt: "hello", RequireGPU: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer workload.Kill(context.Background())
+			for _, flag := range []string{
+				tc.namespace, "--user=65534:65534", "--cap-drop=ALL", "--network=none",
+				"--device=/dev/dri/renderD129:/dev/dri/renderD129:rw", "--env=OLLAMA_VULKAN=1",
+				"--env=OLLAMA_IGPU_ENABLE=1", "--env=OLLAMA_JOB_REQUIRE_GPU=1",
+			} {
+				if !slices.Contains(create, flag) {
+					t.Errorf("missing flag %s", flag)
+				}
+			}
+			var devices, namespaces int
+			for _, arg := range create {
+				if strings.HasPrefix(arg, "--device=") {
+					devices++
+				}
+				if strings.HasPrefix(arg, "--userns=") {
+					namespaces++
+				}
+			}
+			if devices != 1 || namespaces != 1 || slices.Contains(create, "--group-add=keep-groups") == tc.useProviderUID {
+				t.Errorf("Vulkan isolation flags = %v", create)
+			}
+		})
 	}
 }
 

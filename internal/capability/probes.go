@@ -1,7 +1,7 @@
 /*
 Prompts:
 	Implement probes.go according to the description
-	
+
 */
 
 package capability
@@ -68,7 +68,7 @@ func (p CapabilityDiscoveryProbe) Run(ctx context.Context) dashboard.ProbeResult
 }
 
 // RootlessPodmanCDIProbe passes only when Podman is installed and rootless and
-// at least one CDI device/spec is available.
+// CDI or an AMD/Intel Vulkan render node is detected.
 type RootlessPodmanCDIProbe struct {
 	DetectRuntimes RuntimeDetector
 }
@@ -76,7 +76,7 @@ type RootlessPodmanCDIProbe struct {
 // ID returns the stable identifier for the rootless Podman/CDI probe.
 func (RootlessPodmanCDIProbe) ID() string { return "rootless_podman_cdi" }
 
-// Run verifies that Podman is installed and rootless and that CDI is available.
+// Run checks runtime prerequisites for GPU passthrough.
 func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 	detect := p.DetectRuntimes
 	if detect == nil {
@@ -102,9 +102,19 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 		}
 	}
 	if !runtimes.CDI.Available {
+		gpus, err := DiscoverVulkan(ctx)
+		if err != nil {
+			return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: err.Error()}
+		}
+		if len(gpus) > 0 {
+			return dashboard.ProbeResult{
+				Status:  dashboard.ProbePass,
+				Message: fmt.Sprintf("Podman %s is rootless and Vulkan found %s", runtimes.Podman.Version, gpus[0].RenderNode),
+			}
+		}
 		return dashboard.ProbeResult{
 			Status:  dashboard.ProbeFail,
-			Message: "no CDI spec or devices found",
+			Message: "no CDI spec or Vulkan render node found",
 		}
 	}
 	return dashboard.ProbeResult{

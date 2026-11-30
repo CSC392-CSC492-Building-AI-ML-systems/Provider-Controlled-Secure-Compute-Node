@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"os"
-	"os/exec"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/agent"
@@ -19,24 +17,10 @@ import (
 // discoverFunc collects the capability report used to register.
 type discoverFunc func(ctx context.Context) dashboard.CapabilityReport
 
-// discoverCapabilities runs nvidia-smi capability discovery. Without
-// nvidia-smi (a CPU-only machine) it still detects runtimes and host RAM, so
-// a cpu_only node can register.
+// discoverCapabilities returns the host report for coordinator registration.
 func discoverCapabilities(ctx context.Context) dashboard.CapabilityReport {
-	runner := func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
-	}
-	report, err := capability.NewGPUSMICollector(runner, 0).Capabilities(ctx)
-	if err == nil {
-		return report
-	}
-	runtimes, _ := capability.DetectRuntimes(ctx)
-	host, _ := capability.DetectHostInfo(os.DirFS("/"))
-	return dashboard.CapabilityReport{
-		Runtimes:    runtimes,
-		Host:        host,
-		ProbeErrors: []dashboard.ProbeError{{Probe: "gpu_smi", Error: err.Error()}},
-	}
+	report, _ := capability.NewGPUCollector().Capabilities(ctx)
+	return report
 }
 
 // newHeartbeat discovers capabilities and builds the registration payload.

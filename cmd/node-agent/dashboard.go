@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/allowlist"
@@ -56,10 +55,7 @@ func startDashboard(
 		return nil, fmt.Errorf("refusing non-loopback dashboard address %q", opts.Addr)
 	}
 	adapter := dashboard.NewAgentAdapter(manager, opts.ProviderID)
-	runner := func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
-	}
-	caps := capability.NewGPUSMICollector(runner, 0)
+	caps := capability.NewGPUCollector()
 	reg := dashboard.NewRegistry()
 	probes := []dashboard.Probe{
 		capability.CapabilityDiscoveryProbe{Collect: caps.Capabilities},

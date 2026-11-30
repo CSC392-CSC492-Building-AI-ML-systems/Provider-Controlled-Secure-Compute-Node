@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -35,6 +36,22 @@ func DetectRuntimes(ctx context.Context) (dashboard.Runtimes, error) {
 		CDI:    cdi,
 	}
 	return runtimes, errors.Join(podmanErr, cdiErr)
+}
+
+// NVIDIACDIDevice is the provider's existing NVIDIA device assignment.
+const NVIDIACDIDevice = "nvidia.com/gpu=all"
+
+// NVIDIACDIAvailable checks for the NVIDIA device entry. If the toolkit is
+// absent, spec-file detection cannot identify the vendor by itself.
+func NVIDIACDIAvailable(cdi dashboard.CDIInfo) bool {
+	if slices.Contains(cdi.Devices, NVIDIACDIDevice) {
+		return true
+	}
+	if cdi.Available && len(cdi.Devices) == 0 {
+		info, err := os.Stat("/dev/nvidiactl")
+		return err == nil && info.Mode()&fs.ModeCharDevice != 0
+	}
+	return false
 }
 
 // detectPodman locates Podman, reads its host information, and reports its runtime details.

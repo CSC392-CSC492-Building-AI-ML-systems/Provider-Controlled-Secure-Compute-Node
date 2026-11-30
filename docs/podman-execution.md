@@ -96,14 +96,17 @@ at 64 KiB, removed along with the container; default execution keeps logging off
 
 ## Container policy and cleanup
 
-- Local rootless Podman only, with `--userns=nomap` and UID/GID `65534:65534`.
+- Local rootless Podman only, with UID/GID `65534:65534` and `--userns=nomap`
+  by default. Providers can explicitly map their UID/GID for
+  [Vulkan device ACLs](../containers/ollama/README.md#amd-and-intel-host-setup).
 - All Linux capabilities dropped (`--cap-drop=ALL`); no privilege escalation
   (`--security-opt=no-new-privileges`); Podman's default seccomp and
   SELinux/AppArmor protections remain enabled. The live dashboard
   `privilege_dropping` probe checks that those two flags stay in
   `BaseIsolationFlags` (see `internal/containerengine`).
-- No networking, exposed ports, host mounts, extra devices or GPU passthrough.
-  PID, IPC and UTS namespaces are private; HTTP proxy environment injection is off.
+- No networking or exposed ports. PID, IPC and UTS namespaces are private.
+  HTTP proxy environment injection is off. Curated inference uses the fixed
+  model and workspace mounts and can receive a GPU only under provider policy.
 - Read-only root filesystem; image-declared volumes are ignored. The only
   application scratch directory is a 64 MiB `/tmp` tmpfs with `noexec,nosuid,nodev`.
 - One CPU, 512 MiB memory, no additional swap allowance, 128 processes and 1024

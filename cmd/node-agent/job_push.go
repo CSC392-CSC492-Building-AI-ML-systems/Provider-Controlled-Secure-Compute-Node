@@ -18,11 +18,12 @@ import (
 )
 
 type jobPushOptions struct {
-	addr         string
-	tlsCert      string
-	tlsKey       string
-	ollamaDigest string
-	requireGPU   bool
+	addr                 string
+	tlsCert              string
+	tlsKey               string
+	ollamaDigest         string
+	requireGPU           bool
+	vulkanUseProviderUID bool
 }
 
 func registerJobPushFlags(flags *flag.FlagSet) *jobPushOptions {
@@ -31,7 +32,8 @@ func registerJobPushFlags(flags *flag.FlagSet) *jobPushOptions {
 	flags.StringVar(&opts.tlsCert, "job-tls-cert", "", "TLS certificate PEM for the requester API")
 	flags.StringVar(&opts.tlsKey, "job-tls-key", "", "TLS private key PEM for the requester API")
 	flags.StringVar(&opts.ollamaDigest, "job-ollama-digest", "", "allowlisted digest for requester Ollama prompt jobs")
-	flags.BoolVar(&opts.requireGPU, "job-require-gpu", false, "require NVIDIA GPU inference for requester Ollama jobs")
+	flags.BoolVar(&opts.requireGPU, "job-require-gpu", false, "require GPU inference for requester Ollama jobs")
+	flags.BoolVar(&opts.vulkanUseProviderUID, "job-vulkan-use-provider-uid", false, "map the provider UID for Vulkan render nodes with a per-user ACL")
 	return opts
 }
 
@@ -57,6 +59,9 @@ func (opts jobPushOptions) validate(serveMode bool) error {
 	}
 	if opts.requireGPU && opts.ollamaDigest == "" {
 		return errors.New("-job-require-gpu requires -job-ollama-digest")
+	}
+	if opts.vulkanUseProviderUID && !opts.requireGPU {
+		return errors.New("-job-vulkan-use-provider-uid requires -job-require-gpu")
 	}
 	return jobpush.ValidateToken(os.Getenv(jobpush.TokenEnv))
 }

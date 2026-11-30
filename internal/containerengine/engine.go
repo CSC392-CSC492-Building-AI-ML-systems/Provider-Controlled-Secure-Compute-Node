@@ -25,15 +25,20 @@ import (
 
 // Engine resolves digests through provider policy, never through coordinator input.
 type Engine struct {
+	// VulkanUseProviderUID lets a Vulkan workload use a per-user render-node ACL.
+	// Configure before serving jobs. The default uses supplementary groups.
+	VulkanUseProviderUID bool
+
 	// Output optionally receives bounded container logs after exit; nil disables logging.
-	Output    io.Writer
-	allowlist *allowlist.Checker
-	run       func(context.Context, ...string) (string, error)
-	cdiReady  func(context.Context) (bool, error)
+	Output     io.Writer
+	allowlist  *allowlist.Checker
+	run        func(context.Context, ...string) (string, error)
+	cdiReady   func(context.Context) (bool, error)
+	vulkanGPUs func(context.Context) ([]capability.VulkanGPU, error)
 }
 
 func New(checker *allowlist.Checker) *Engine {
-	return &Engine{allowlist: checker, run: runPodman, cdiReady: detectCDIReady}
+	return &Engine{allowlist: checker, run: runPodman, cdiReady: detectCDIReady, vulkanGPUs: capability.DiscoverVulkan}
 }
 
 // Require an explicit registry and an untagged repository; disallow alternate
@@ -95,16 +100,11 @@ func (engine *Engine) launch(
 	}
 	setupCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
+	userNamespace, isolationFlags := defaultUserNamespace, []string(nil)
 	if requireGPU {
-		if engine.cdiReady == nil {
-			return nil, errors.New("refusing to launch: CDI detection is not configured")
-		}
-		available, err := engine.cdiReady(setupCtx)
+		userNamespace, isolationFlags, err = engine.gpuFlags(setupCtx)
 		if err != nil {
-			return nil, fmt.Errorf("check NVIDIA CDI availability: %w", err)
-		}
-		if !available {
-			return nil, errors.New("refusing to launch: NVIDIA CDI device is unavailable")
+			return nil, err
 		}
 	}
 	rootless, err := engine.run(setupCtx, "info", "--format", "{{.Host.Security.Rootless}}")
@@ -135,7 +135,7 @@ func (engine *Engine) launch(
 	}
 	seconds := max(1, int(lifetime.Seconds()))
 	args := []string{"create", "--name=" + workload.name, "--pull=never", "--restart=no"}
-	args = append(args, BaseIsolationFlags()...)
+	args = append(args, baseIsolationFlags(userNamespace)...)
 	args = append(args,
 		"--pids-limit=128", "--cpus=1", "--memory="+memory, "--memory-swap="+memory,
 		"--ulimit=nofile=1024:1024", "--http-proxy=false",
@@ -148,7 +148,8 @@ func (engine *Engine) launch(
 		)
 	}
 	if requireGPU {
-		args = append(args, "--device=nvidia.com/gpu=all", "--env=OLLAMA_JOB_REQUIRE_GPU=1")
+		args = append(args, "--env=OLLAMA_JOB_REQUIRE_GPU=1")
+		args = append(args, isolationFlags...)
 	}
 	if engine.Output == nil {
 		args = append(args, "--log-driver=none")
@@ -283,12 +284,4 @@ func runPodman(ctx context.Context, args ...string) (string, error) {
 		return "", fmt.Errorf("podman %s: %w: %s", args[0], errors.Join(ctx.Err(), err), strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
-}
-
-func detectCDIReady(ctx context.Context) (bool, error) {
-	runtimes, err := capability.DetectRuntimes(ctx)
-	if err != nil {
-		return false, err
-	}
-	return runtimes.CDI.Available, nil
 }

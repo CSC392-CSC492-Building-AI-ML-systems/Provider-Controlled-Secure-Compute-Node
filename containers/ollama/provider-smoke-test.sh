@@ -12,6 +12,18 @@ if [[ $# != 1 || ! $reference =~ ^(localhost|[a-z0-9]+([.-][a-z0-9]+)+)(:[0-9]+)
     exit 2
 fi
 
+gpu_flags=()
+processor=cpu
+case ${SMOKE_GPU:-0} in
+    0) ;;
+    1) gpu_flags+=(-job-require-gpu); processor=gpu ;;
+    *) echo "SMOKE_GPU must be 0 or 1." >&2; exit 2 ;;
+esac
+if [[ ${SMOKE_VULKAN_USE_PROVIDER_UID:-0} == 1 ]]; then
+    [[ $processor == gpu ]] || { echo "SMOKE_VULKAN_USE_PROVIDER_UID requires SMOKE_GPU=1." >&2; exit 2; }
+    gpu_flags+=(-job-vulkan-use-provider-uid)
+fi
+
 [[ $(podman --remote=false info --format '{{.Host.Security.Rootless}}') == true ]] || {
     echo "Run this test as a rootless Podman user." >&2
     exit 1
@@ -47,7 +59,7 @@ podman --remote=false pull --tls-verify=true -- "$reference"
 OLLAMA_IMAGE="$reference" OLLAMA_VOLUME=ollama-models "$script_dir/provision-model.sh"
 
 "$work/node-agent" -serve -socket "$work/control.sock" -allowlist "$work/allowlist.json" \
-    -job-listen 127.0.0.1:0 -job-ollama-digest "$digest" > "$work/agent.log" 2>&1 &
+    -job-listen 127.0.0.1:0 -job-ollama-digest "$digest" "${gpu_flags[@]}" -show-output > "$work/agent.log" 2>&1 &
 agent_pid=$!
 
 url=
@@ -61,11 +73,11 @@ done
 
 "$work/job-request" -url "$url" -seconds 300 -num-predict 16 \
     -prompt 'Say hello in one short sentence.' > "$work/result.ndjson"
-jq -es 'length == 2 and .[0].type == "accepted" and
+jq -es --arg processor "$processor" 'length == 2 and .[0].type == "accepted" and
     (.[0].lease_id as $lease | .[1] |
         .type == "result" and .lease_id == $lease and
         .outcome == "completed" and .exit_code == 0 and
         (.inference | .status == "ok" and .model == "tinyllama:1.1b" and
-            .processor == "cpu" and (.response | test("\\S")) and
+            .processor == $processor and (.response | test("\\S")) and
             .metrics.completion_tokens > 0))' "$work/result.ndjson" >/dev/null
 cat "$work/result.ndjson"

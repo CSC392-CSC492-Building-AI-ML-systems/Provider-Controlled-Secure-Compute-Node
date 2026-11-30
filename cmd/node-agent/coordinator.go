@@ -30,7 +30,7 @@ func registerCoordinatorFlags(flags *flag.FlagSet) *coordinatorFlags {
 	// Capabilities come from flags until capability discovery feeds registration.
 	flags.StringVar(&c.gpuModel, "gpu-model", "", "GPU model reported to the coordinator")
 	flags.IntVar(&c.vramMB, "vram-mb", 0, "total GPU VRAM in MiB reported to the coordinator")
-	flags.StringVar(&c.driver, "driver", "", "NVIDIA driver version reported to the coordinator")
+	flags.StringVar(&c.driver, "driver", "", "GPU driver version reported to the coordinator")
 	flags.StringVar(&c.runtimes, "runtimes", "", "comma-separated runtimes, e.g. ollama")
 	flags.StringVar(&c.tiers, "tiers", "", "comma-separated job tiers this provider accepts")
 	flags.DurationVar(&c.interval, "heartbeat", 0, "heartbeat interval (default 5s)")

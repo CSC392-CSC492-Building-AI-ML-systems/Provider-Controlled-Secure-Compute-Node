@@ -166,6 +166,7 @@ func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, wo
 		reporter = pushReporter
 	}
 	engine := containerengine.New(checker)
+	engine.VulkanUseProviderUID = opts.jobPush.vulkanUseProviderUID
 	engine.Output = workloadOutput
 	manager := lease.NewManager(checker, engine, reporter)
 	if heartbeat != nil {

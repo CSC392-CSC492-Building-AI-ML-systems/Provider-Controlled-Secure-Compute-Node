@@ -37,6 +37,8 @@ type GPU struct {
 	UUID              string            `json:"uuid"`
 	Name              string            `json:"name"`
 	VRAMTotalMB       int               `json:"vram_total_mb"`
+	MemoryShared      bool              `json:"memory_shared,omitempty"`
+	RenderNode        string            `json:"render_node,omitempty"`
 	PCIBusID          string            `json:"pci_bus_id"`
 	ComputeCapability ComputeCapability `json:"compute_capability"`
 	MIGEnabled        bool              `json:"mig_enabled"`

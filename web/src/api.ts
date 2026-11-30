@@ -18,6 +18,8 @@ export interface GPU {
   uuid: string
   name: string
   vram_total_mb: number
+  memory_shared?: boolean
+  render_node?: string
   pci_bus_id: string
   compute_capability: { major: number; minor: number }
   mig_enabled: boolean

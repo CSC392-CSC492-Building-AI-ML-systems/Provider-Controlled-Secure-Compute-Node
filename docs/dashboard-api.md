@@ -88,7 +88,10 @@ tamper/reject test, local CLI socket) are TBD and come in step 2.
 }
 ```
 
-- No GPU: `"gpus": []`, never `null`.
+- No GPU: `"gpus": []`.
+- AMD and Intel Vulkan GPUs include `render_node`. On integrated GPUs,
+  `memory_shared: true` indicates that `vram_total_mb` reflects shared memory
+  capacity reported by Vulkan. The top-level driver describes the first GPU.
 - `probe_errors`: `[{"probe": "podman", "error": "..."}]` for detection steps
   that failed; everything else is still reported.
 
@@ -109,7 +112,8 @@ tamper/reject test, local CLI socket) are TBD and come in step 2.
 }
 ```
 
-GPUs are matched to `/api/capabilities` by `uuid`.
+Live GPU metrics come from NVIDIA GPUs and match `/api/capabilities` by
+`uuid`. AMD and Intel devices appear in the capability report.
 
 ### Probes
 
@@ -150,7 +154,7 @@ The probe ids are fixed. A probe with no implementation registered reports
 | `capability_discovery` | Capability Discovery | Verify NVML parsing, driver version & CUDA memory reporting | Provider Agent | capability |
 | `lease_heartbeat` | Lease & Heartbeat Manager | Validate transitions IDLE -> BUSY -> DRAIN -> RECLAIM | Host Daemon | heartbeat-lease |
 | `policy_gateway` | Security & Policy Gateway | Validate container allowlist & pinned SHA-256 digest match | Host Daemon | container-security |
-| `rootless_podman_cdi` | Rootless Podman + CDI | Verify unprivileged CDI device passthrough (nvidia.com/gpu=all) | Container Boundary | capability |
+| `rootless_podman_cdi` | Rootless Podman + GPU | Check prerequisites for NVIDIA CDI or AMD/Intel Vulkan passthrough | Container Boundary | capability |
 | `privilege_dropping` | Kernel Privilege Dropping | Enforce --cap-drop=ALL and --security-opt no-new-privileges | Container Security | container-security |
 | `model_mount` | GGUF Model Storage Mount | Verify read-only bind mount on /var/cache/models:/models:ro | Filesystem Isolation | capability |
 | `lan_isolation` | Host LAN Network Isolation | Block 192.168.0.0/16 & 10.0.0.0/8; permit overlay/loopback only | Network Policy | security-hardening |

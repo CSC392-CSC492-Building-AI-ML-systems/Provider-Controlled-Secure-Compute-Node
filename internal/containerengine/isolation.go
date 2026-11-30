@@ -3,8 +3,9 @@ package containerengine
 // CapDropAll and NoNewPrivileges are the Podman create flags that drop kernel
 // capabilities and block privilege escalation for every workload.
 const (
-	CapDropAll      = "--cap-drop=ALL"
-	NoNewPrivileges = "--security-opt=no-new-privileges"
+	defaultUserNamespace = "nomap"
+	CapDropAll           = "--cap-drop=ALL"
+	NoNewPrivileges      = "--security-opt=no-new-privileges"
 )
 
 // RequiredPrivilegeDropFlags are the privilege-dropping flags that must appear
@@ -17,8 +18,12 @@ func RequiredPrivilegeDropFlags() []string {
 // BaseIsolationFlags are the fixed create flags applied to every workload
 // before resource limits, volumes, and the image reference.
 func BaseIsolationFlags() []string {
+	return baseIsolationFlags(defaultUserNamespace)
+}
+
+func baseIsolationFlags(userNamespace string) []string {
 	return []string{
-		"--userns=nomap", "--user=65534:65534",
+		"--userns=" + userNamespace, "--user=65534:65534",
 		CapDropAll, NoNewPrivileges, "--network=none",
 		"--pid=private", "--ipc=private", "--uts=private",
 		"--read-only", "--read-only-tmpfs=false", "--image-volume=ignore",
