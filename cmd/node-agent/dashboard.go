@@ -13,6 +13,7 @@ import (
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/allowlist"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/capability"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/containerengine"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/control"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/lease"
@@ -65,6 +66,7 @@ func startDashboard(
 		capability.RootlessPodmanCDIProbe{DetectRuntimes: capability.DetectRuntimes},
 		capability.ModelMountProbe{},
 		allowlist.PolicyProbe{Checker: checker},
+		containerengine.PrivilegeDroppingProbe{},
 		control.IPCProbe{SocketPath: socketPath},
 		leaseStateProbe{Manager: manager},
 	}

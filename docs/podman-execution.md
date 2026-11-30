@@ -97,8 +97,11 @@ at 64 KiB, removed along with the container; default execution keeps logging off
 ## Container policy and cleanup
 
 - Local rootless Podman only, with `--userns=nomap` and UID/GID `65534:65534`.
-- All Linux capabilities dropped; no privilege escalation; Podman's default
-  seccomp and SELinux/AppArmor protections remain enabled.
+- All Linux capabilities dropped (`--cap-drop=ALL`); no privilege escalation
+  (`--security-opt=no-new-privileges`); Podman's default seccomp and
+  SELinux/AppArmor protections remain enabled. The live dashboard
+  `privilege_dropping` probe checks that those two flags stay in
+  `BaseIsolationFlags` (see `internal/containerengine`).
 - No networking, exposed ports, host mounts, extra devices or GPU passthrough.
   PID, IPC and UTS namespaces are private; HTTP proxy environment injection is off.
 - Read-only root filesystem; image-declared volumes are ignored. The only

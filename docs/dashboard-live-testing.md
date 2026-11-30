@@ -72,6 +72,7 @@ Expect green tests, including `TestServeDashboardStatusOnLoopback` and
 | Events | diagnostic stream shows lease/control messages when work runs |
 | Non-loopback `-dashboard` | agent refuses to start |
 | Automated tests above | green |
+| Probe `privilege_dropping` | `pass` after Run All (create flags include cap-drop / no-new-privileges) |
 
 ## Mock vs live
 
