@@ -50,7 +50,7 @@ export function StatusCards() {
       <Card title="GPU Passthrough" error={caps.error}>
         {gpu?.render_node ? (
           <>
-            <div className="value">Vulkan</div>
+            <div className="value">{gpu.passthrough_unavailable ? 'Vulkan unavailable' : 'Vulkan'}</div>
             <div className="sub">{gpu.render_node} | driver {caps.data?.driver.version || '-'}</div>
           </>
         ) : (

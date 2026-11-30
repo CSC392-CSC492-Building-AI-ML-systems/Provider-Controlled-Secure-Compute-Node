@@ -235,9 +235,13 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 			engine.gpuRuntime = func(context.Context) (capability.CDIStatus, string, error) {
 				return capability.CDIUnavailable, "crun", errors.New("NVIDIA CDI unavailable")
 			}
+			access := capability.VulkanGroupAccess
+			if tc.useProviderUID {
+				access = capability.VulkanProviderAccess
+			}
 			engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) {
 				return []capability.VulkanGPU{
-					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}, Access: capability.VulkanGroupAccess},
+					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}, Access: access},
 					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD130"}},
 				}, nil
 			}

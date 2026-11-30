@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"sort"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
@@ -12,13 +13,17 @@ import (
 // GPUCollector combines CUDA and Vulkan capability discovery. Live NVIDIA
 // metrics continue to come from nvidia-smi.
 type GPUCollector struct {
-	nvidia *GPUSMICollector
+	nvidia               *GPUSMICollector
+	vulkanUseProviderUID bool
 }
 
-func NewGPUCollector() *GPUCollector {
-	return &GPUCollector{nvidia: NewGPUSMICollector(func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
-	}, 0)}
+func NewGPUCollector(vulkanUseProviderUID bool) *GPUCollector {
+	return &GPUCollector{
+		nvidia: NewGPUSMICollector(func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		}, 0),
+		vulkanUseProviderUID: vulkanUseProviderUID,
+	}
 }
 
 func (c *GPUCollector) Capabilities(ctx context.Context) (dashboard.CapabilityReport, error) {
@@ -34,10 +39,33 @@ func (c *GPUCollector) Capabilities(ctx context.Context) (dashboard.CapabilityRe
 	if vulkanErr != nil {
 		report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "vulkan", Error: vulkanErr.Error()})
 	}
+	addVulkanCapabilities(&report, vulkanGPUs, c.vulkanUseProviderUID)
+	return report, nil
+}
+
+// Put devices that satisfy the launch policy first without hiding detected
+// hardware from the dashboard. The coordinator receives the first usable GPU.
+func addVulkanCapabilities(report *dashboard.CapabilityReport, vulkanGPUs []VulkanGPU, useProviderUID bool) {
 	if len(vulkanGPUs) == 0 {
-		return report, nil
+		return
 	}
-	vulkanFirst := len(report.GPUs) == 0 || NVIDIACDIStatus(report.Runtimes.CDI) != CDIAvailable
+	var accessErr error
+	for i := range vulkanGPUs {
+		gpu := &vulkanGPUs[i]
+		_, err := gpu.accessFlags(report.Runtimes.Podman.OCIRuntime, useProviderUID)
+		gpu.PassthroughUnavailable = err != nil
+		if err != nil {
+			accessErr = err
+		}
+	}
+	sort.SliceStable(vulkanGPUs, func(i, j int) bool {
+		return !vulkanGPUs[i].PassthroughUnavailable && vulkanGPUs[j].PassthroughUnavailable
+	})
+	vulkanReady := !vulkanGPUs[0].PassthroughUnavailable
+	if !vulkanReady && len(report.GPUs) == 0 {
+		report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "vulkan_access", Error: accessErr.Error()})
+	}
+	vulkanFirst := len(report.GPUs) == 0 || (vulkanReady && NVIDIACDIStatus(report.Runtimes.CDI) != CDIAvailable)
 	if vulkanFirst {
 		report.Driver = dashboard.DriverInfo{Version: vulkanGPUs[0].DriverVersion}
 	}
@@ -61,7 +89,6 @@ func (c *GPUCollector) Capabilities(ctx context.Context) (dashboard.CapabilityRe
 			report.GPUs = append(report.GPUs, gpu)
 		}
 	}
-	return report, nil
 }
 
 func (c *GPUCollector) Metrics(ctx context.Context) (dashboard.Metrics, error) {

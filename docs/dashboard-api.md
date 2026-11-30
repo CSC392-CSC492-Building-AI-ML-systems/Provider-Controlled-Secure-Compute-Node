@@ -91,7 +91,9 @@ tamper/reject test, local CLI socket) are TBD and come in step 2.
 - No GPU: `"gpus": []`.
 - AMD and Intel Vulkan GPUs include `render_node`. On integrated GPUs,
   `memory_shared: true` indicates that `vram_total_mb` reflects shared memory
-  capacity reported by Vulkan. The top-level driver describes the first GPU.
+  capacity reported by Vulkan. An AMD or Intel device can also report
+  `passthrough_unavailable: true` when it lacks access under the configured
+  container identity. The top-level driver describes the first GPU.
 - `probe_errors`: `[{"probe": "podman", "error": "..."}]` for detection steps
   that failed; everything else is still reported.
 

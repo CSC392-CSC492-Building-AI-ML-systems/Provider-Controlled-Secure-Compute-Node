@@ -151,7 +151,8 @@ until recovery. See [Failure cases](failure-cases.md#lost-heartbeat--coordinator
 
 The agent refuses to start when it cannot register honestly:
 
-- **No GPU** and `cpu_only` unset. The coordinator rejects `vram_mb = 0` (R3).
+- **No usable GPU** and `cpu_only` unset. The coordinator requires a positive
+  memory value (R3).
   With `cpu_only: true` the node registers `gpu_model: "cpu"`,
   `vram_mb: <system RAM>` and `driver_version: "none"`. Use this for a CPU
   demo, and only for jobs that fit in RAM.

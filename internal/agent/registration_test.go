@@ -87,6 +87,28 @@ func TestBuildRegistrationWithoutGPU(t *testing.T) {
 	}
 }
 
+func TestBuildRegistrationSkipsInaccessibleVulkanGPU(t *testing.T) {
+	report := labReport()
+	report.GPUs = []dashboard.GPU{
+		{Index: 0, Name: "Intel GPU", VRAMTotalMB: 8000, PassthroughUnavailable: true},
+		{Index: 1, Name: "AMD GPU", VRAMTotalMB: 12000},
+	}
+	opts := RegistrationOptions{AcceptedTiers: []string{"standard"}}
+	registration, err := BuildRegistration(report, opts)
+	if err != nil || registration.Capabilities.GPUModel != "AMD GPU" {
+		t.Fatalf("BuildRegistration = %+v, %v", registration, err)
+	}
+	report.GPUs = report.GPUs[:1]
+	if _, err := BuildRegistration(report, opts); !errors.Is(err, ErrNoGPU) {
+		t.Fatalf("without an accessible GPU, err = %v", err)
+	}
+	opts.CPUOnly = true
+	registration, err = BuildRegistration(report, opts)
+	if err != nil || registration.Capabilities.GPUModel != CPUGPUModel {
+		t.Fatalf("CPU BuildRegistration = %+v, %v", registration, err)
+	}
+}
+
 func TestBuildRegistrationRejects(t *testing.T) {
 	tiers := RegistrationOptions{AcceptedTiers: []string{"t"}}
 	tests := []struct {

@@ -19,7 +19,7 @@ func (engine *Engine) gpuFlags(ctx context.Context) (userNamespace string, args 
 	if vulkanErr == nil && gpu.RenderNode != "" {
 		node := gpu.RenderNode
 		args = []string{"--device=" + node + ":" + node + ":rw", "--env=OLLAMA_VULKAN=1", "--env=OLLAMA_IGPU_ENABLE=1"}
-		if engine.VulkanUseProviderUID {
+		if engine.VulkanUseProviderUID && !keepGroups && gpu.Access&capability.VulkanPublicAccess == 0 {
 			// Map the provider UID only when the operator explicitly opts in to
 			// using a per-user ACL. The in-container job UID remains 65534.
 			return "keep-id:uid=65534,gid=65534", args, nil

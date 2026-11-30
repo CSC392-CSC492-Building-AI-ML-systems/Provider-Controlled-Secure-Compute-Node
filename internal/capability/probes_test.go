@@ -29,7 +29,7 @@ func TestGPUProbeRequiresSupportedDevice(t *testing.T) {
 		return runtimes, errors.New("NVIDIA toolkit unavailable")
 	}
 	probe.discoverVulkan = func(context.Context) ([]VulkanGPU, error) {
-		return []VulkanGPU{{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}}}, nil
+		return []VulkanGPU{{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}, Access: VulkanProviderAccess}}, nil
 	}
 	if got := probe.Run(context.Background()); got.Status != dashboard.ProbeFail {
 		t.Errorf("per-user-only render access passed without UID opt-in: %+v", got)

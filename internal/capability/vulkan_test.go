@@ -84,6 +84,8 @@ func TestSelectVulkanGPUForContainerIdentity(t *testing.T) {
 		{"ACL with provider mapping", []VulkanGPU{acl}, "runc", true, acl.RenderNode, false},
 		{"group with crun", []VulkanGPU{acl, group}, "crun", false, group.RenderNode, true},
 		{"group with runc", []VulkanGPU{group}, "runc", false, "", false},
+		{"group-only access with provider mapping allowed", []VulkanGPU{group}, "crun", true, group.RenderNode, true},
+		{"group-only access with provider mapping allowed on runc", []VulkanGPU{group}, "runc", true, "", false},
 		{"public with runc", []VulkanGPU{group, public}, "runc", false, public.RenderNode, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

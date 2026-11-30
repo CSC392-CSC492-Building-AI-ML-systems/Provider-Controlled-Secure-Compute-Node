@@ -33,15 +33,16 @@ type CapabilityReport struct {
 }
 
 type GPU struct {
-	Index             int               `json:"index"`
-	UUID              string            `json:"uuid"`
-	Name              string            `json:"name"`
-	VRAMTotalMB       int               `json:"vram_total_mb"`
-	MemoryShared      bool              `json:"memory_shared,omitempty"`
-	RenderNode        string            `json:"render_node,omitempty"`
-	PCIBusID          string            `json:"pci_bus_id"`
-	ComputeCapability ComputeCapability `json:"compute_capability"`
-	MIGEnabled        bool              `json:"mig_enabled"`
+	Index                  int               `json:"index"`
+	UUID                   string            `json:"uuid"`
+	Name                   string            `json:"name"`
+	VRAMTotalMB            int               `json:"vram_total_mb"`
+	MemoryShared           bool              `json:"memory_shared,omitempty"`
+	RenderNode             string            `json:"render_node,omitempty"`
+	PassthroughUnavailable bool              `json:"passthrough_unavailable,omitempty"`
+	PCIBusID               string            `json:"pci_bus_id"`
+	ComputeCapability      ComputeCapability `json:"compute_capability"`
+	MIGEnabled             bool              `json:"mig_enabled"`
 }
 
 type ComputeCapability struct {

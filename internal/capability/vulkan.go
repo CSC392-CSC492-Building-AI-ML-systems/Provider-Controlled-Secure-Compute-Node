@@ -10,10 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
@@ -30,7 +28,7 @@ type VulkanGPU struct {
 type VulkanDeviceAccess int
 
 const (
-	VulkanProviderAccess VulkanDeviceAccess = iota
+	VulkanProviderAccess VulkanDeviceAccess = 1 << iota
 	VulkanGroupAccess
 	VulkanPublicAccess
 )
@@ -40,18 +38,28 @@ const (
 func SelectVulkanGPU(gpus []VulkanGPU, ociRuntime string, useProviderUID bool) (VulkanGPU, bool, error) {
 	var accessErr error
 	for _, gpu := range gpus {
-		switch {
-		case useProviderUID || gpu.Access == VulkanPublicAccess:
-			return gpu, false, nil
-		case gpu.Access == VulkanGroupAccess && ociRuntime == "crun":
-			return gpu, true, nil
-		case gpu.Access == VulkanGroupAccess:
-			accessErr = fmt.Errorf("%s uses group access; configure crun for rootless Podman", gpu.RenderNode)
-		default:
-			accessErr = fmt.Errorf("%s requires device group access or -job-vulkan-use-provider-uid for a per-user ACL", gpu.RenderNode)
+		keepGroups, err := gpu.accessFlags(ociRuntime, useProviderUID)
+		if err == nil {
+			return gpu, keepGroups, nil
 		}
+		accessErr = err
 	}
 	return VulkanGPU{}, false, accessErr
+}
+
+func (gpu VulkanGPU) accessFlags(ociRuntime string, useProviderUID bool) (bool, error) {
+	switch {
+	case gpu.Access&VulkanPublicAccess != 0:
+		return false, nil
+	case gpu.Access&VulkanGroupAccess != 0 && ociRuntime == "crun":
+		return true, nil
+	case useProviderUID && gpu.Access&VulkanProviderAccess != 0:
+		return false, nil
+	case gpu.Access&VulkanGroupAccess != 0:
+		return false, fmt.Errorf("%s uses group access; configure crun for rootless Podman", gpu.RenderNode)
+	default:
+		return false, fmt.Errorf("%s requires device group access or -job-vulkan-use-provider-uid for a per-user ACL", gpu.RenderNode)
+	}
 }
 
 // DiscoverVulkan finds AMD and Intel GPUs supported by the host's Vulkan driver.
@@ -122,23 +130,11 @@ func renderNodes(fsys fs.FS) (map[string]drmNode, error) {
 			}
 			nodes[strings.TrimSpace(string(number))] = drmNode{
 				device: "/" + dev, vendor: id, pciBusID: pciBusID,
-				access: vulkanDeviceAccess(info, groups),
+				access: vulkanDeviceAccess("/"+dev, info, groups),
 			}
 		}
 	}
 	return nodes, nil
-}
-
-func vulkanDeviceAccess(info fs.FileInfo, groups []int) VulkanDeviceAccess {
-	switch {
-	case info.Mode().Perm()&0o006 == 0o006:
-		return VulkanPublicAccess
-	case info.Mode().Perm()&0o060 == 0o060:
-		if stat, ok := info.Sys().(*syscall.Stat_t); ok && slices.Contains(groups, int(stat.Gid)) {
-			return VulkanGroupAccess
-		}
-	}
-	return VulkanProviderAccess
 }
 
 // vulkaninfo --text reports a device-local heap and DRM major/minor per GPU.

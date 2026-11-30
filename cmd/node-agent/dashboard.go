@@ -56,7 +56,7 @@ func startDashboard(
 		return nil, fmt.Errorf("refusing non-loopback dashboard address %q", opts.Addr)
 	}
 	adapter := dashboard.NewAgentAdapter(manager, opts.ProviderID)
-	caps := capability.NewGPUCollector()
+	caps := capability.NewGPUCollector(opts.VulkanUseProviderUID)
 	reg := dashboard.NewRegistry()
 	probes := []dashboard.Probe{
 		capability.CapabilityDiscoveryProbe{Collect: caps.Capabilities},

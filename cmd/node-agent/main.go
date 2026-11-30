@@ -133,7 +133,7 @@ func serve(ctx context.Context, cfg config.Config, socketPath string, output io.
 	if cfg.Federated() {
 		client := coordinator.NewP16(cfg.CoordinatorURL, cfg.ProviderID, cfg.APIKey)
 		var err error
-		if heartbeat, err = newHeartbeat(ctx, cfg, client, discover, logger); err != nil {
+		if heartbeat, err = newHeartbeat(ctx, cfg, client, discover, opts.jobPush.vulkanUseProviderUID, logger); err != nil {
 			return err
 		}
 		logger.Printf("heartbeating to %s every %s", cfg.CoordinatorURL, time.Duration(cfg.HeartbeatInterval))
