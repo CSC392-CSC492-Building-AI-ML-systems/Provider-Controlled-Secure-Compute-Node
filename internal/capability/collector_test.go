@@ -90,3 +90,18 @@ func TestGPUCapabilitiesFollowAnExplicitProviderSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestNVIDIALegacyCDIAliasSelectsTheMatchingGPU(t *testing.T) {
+	report := dashboard.CapabilityReport{
+		GPUs: []dashboard.GPU{
+			{Index: 0, Name: "other NVIDIA device"},
+			{Index: 1, Name: "selected NVIDIA device"},
+		},
+		Runtimes: dashboard.Runtimes{CDI: dashboard.CDIInfo{Devices: []string{"nvidia.com/gpu=gpu1"}}},
+	}
+	addGPUCapabilities(&report, nil, CDIAvailable, "nvidia.com/gpu=gpu1", false)
+	if report.GPUs[0].Name != "selected NVIDIA device" || report.GPUs[0].PassthroughUnavailable ||
+		!report.GPUs[1].PassthroughUnavailable {
+		t.Fatalf("capabilities for legacy NVIDIA device alias: %+v", report.GPUs)
+	}
+}

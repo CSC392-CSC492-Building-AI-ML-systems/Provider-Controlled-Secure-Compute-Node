@@ -49,6 +49,11 @@ An NVIDIA workload receives:
 A Vulkan workload receives the selected render node and uses the GPU access
 mode documented in [GPU inference](../containers/ollama/README.md#gpu-inference).
 
+For automatic coordinator registration, NVIDIA CDI selectors for a full GPU
+can use its index (including older aliases such as `gpu0`) or GPU UUID.
+For a custom selector or MIG instance, supply the instance's capability values
+using the node agent's manual coordinator flags.
+
 ## Files modified
 
 - `cmd/node-agent/job_push.go` — adds and validates `-job-gpu-device`, then

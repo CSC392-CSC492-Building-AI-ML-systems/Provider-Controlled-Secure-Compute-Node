@@ -115,12 +115,20 @@ func addGPUCapabilities(report *dashboard.CapabilityReport, vulkanGPUs []VulkanG
 }
 
 func nvidiaGPUConfigured(gpu dashboard.GPU, devices []string, cdi CDIStatus, selected string) bool {
-	index := nvidiaCDIPrefix + strconv.Itoa(gpu.Index)
-	uuid := nvidiaCDIPrefix + gpu.UUID
+	index := strconv.Itoa(gpu.Index)
+	names := []string{nvidiaCDIPrefix + index, nvidiaCDIPrefix + "gpu" + index, nvidiaCDIPrefix + gpu.UUID}
 	if selected != "" {
-		return selected == index || selected == uuid
+		return slices.Contains(names, selected)
 	}
-	return cdi == CDIUnverified || slices.Contains(devices, index) || slices.Contains(devices, uuid)
+	if cdi == CDIUnverified {
+		return true
+	}
+	for _, name := range names {
+		if slices.Contains(devices, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *GPUCollector) Metrics(ctx context.Context) (dashboard.Metrics, error) {
