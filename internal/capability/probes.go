@@ -70,8 +70,9 @@ func (p CapabilityDiscoveryProbe) Run(ctx context.Context) dashboard.ProbeResult
 // RootlessPodmanCDIProbe passes only when Podman is installed and rootless and
 // CDI or an AMD/Intel Vulkan render node is detected.
 type RootlessPodmanCDIProbe struct {
-	DetectRuntimes RuntimeDetector
-	discoverVulkan func(context.Context) ([]VulkanGPU, error)
+	DetectRuntimes       RuntimeDetector
+	VulkanUseProviderUID bool
+	discoverVulkan       func(context.Context) ([]VulkanGPU, error)
 }
 
 // ID returns the stable identifier for the rootless Podman/CDI probe.
@@ -109,10 +110,11 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 		discover = DiscoverVulkan
 	}
 	gpus, vulkanErr := discover(ctx)
-	if vulkanErr == nil && len(gpus) > 0 {
+	gpu, _, accessErr := SelectVulkanGPU(gpus, runtimes.Podman.OCIRuntime, p.VulkanUseProviderUID)
+	if vulkanErr == nil && gpu.RenderNode != "" {
 		return dashboard.ProbeResult{
 			Status:  dashboard.ProbePass,
-			Message: fmt.Sprintf("Podman %s is rootless and Vulkan found %s", runtimes.Podman.Version, gpus[0].RenderNode),
+			Message: fmt.Sprintf("Podman %s is rootless and Vulkan found %s", runtimes.Podman.Version, gpu.RenderNode),
 		}
 	}
 	if cdi == CDIUnverified {
@@ -121,7 +123,7 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 			Message: "NVIDIA device and a CDI spec found. Use nvidia-ctk cdi list to verify nvidia.com/gpu=all.",
 		}
 	}
-	if err := errors.Join(runtimeErr, vulkanErr); err != nil {
+	if err := errors.Join(runtimeErr, vulkanErr, accessErr); err != nil {
 		return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: err.Error()}
 	}
 	return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: "no NVIDIA CDI device or AMD/Intel Vulkan render node found"}

@@ -251,7 +251,8 @@ The image includes the Vulkan runtime and Mesa drivers.
    `-job-vulkan-use-provider-uid`. This opt-in maps the provider UID/GID to
    container UID/GID 65534 for Vulkan jobs. Use a dedicated low-privilege
    provider account when enabling it. Podman's other isolation flags still
-   apply.
+   apply. The dashboard's GPU readiness probe checks the render-node access
+   prerequisites for the configured mode.
 
 The selected GPU must support the Vulkan backend and have enough memory for
 full model offload. Integrated GPUs use shared memory. The capacity reported

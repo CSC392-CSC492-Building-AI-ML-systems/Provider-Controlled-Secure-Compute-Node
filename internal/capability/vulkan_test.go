@@ -1,6 +1,10 @@
 package capability
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
+)
 
 func TestParseVulkanInfoMatchesPhysicalRenderNodes(t *testing.T) {
 	nodes := map[string]drmNode{
@@ -60,5 +64,33 @@ memoryTypes: count = 1
 	if intel.Index != 1 || intel.UUID != "intel" || intel.RenderNode != "/dev/dri/renderD128" ||
 		intel.VRAMTotalMB != 4096 || !intel.MemoryShared || intel.DriverVersion != "25.1.0" {
 		t.Errorf("Intel GPU = %+v", intel)
+	}
+}
+
+func TestSelectVulkanGPUForContainerIdentity(t *testing.T) {
+	acl := VulkanGPU{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}, Access: VulkanProviderAccess}
+	group := VulkanGPU{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}, Access: VulkanGroupAccess}
+	public := VulkanGPU{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD130"}, Access: VulkanPublicAccess}
+
+	for _, tc := range []struct {
+		name        string
+		gpus        []VulkanGPU
+		runtime     string
+		providerUID bool
+		wantNode    string
+		keepGroups  bool
+	}{
+		{"ACL with default policy", []VulkanGPU{acl}, "crun", false, "", false},
+		{"ACL with provider mapping", []VulkanGPU{acl}, "runc", true, acl.RenderNode, false},
+		{"group with crun", []VulkanGPU{acl, group}, "crun", false, group.RenderNode, true},
+		{"group with runc", []VulkanGPU{group}, "runc", false, "", false},
+		{"public with runc", []VulkanGPU{group, public}, "runc", false, public.RenderNode, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gpu, keepGroups, err := SelectVulkanGPU(tc.gpus, tc.runtime, tc.providerUID)
+			if gpu.RenderNode != tc.wantNode || keepGroups != tc.keepGroups || (err != nil) != (tc.wantNode == "") {
+				t.Fatalf("SelectVulkanGPU = %q, keepGroups=%t, err=%v", gpu.RenderNode, keepGroups, err)
+			}
+		})
 	}
 }

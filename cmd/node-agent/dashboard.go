@@ -20,9 +20,10 @@ import (
 
 // dashboardOpts configures the optional loopback dashboard HTTP server.
 type dashboardOpts struct {
-	Addr       string
-	WebDir     string
-	ProviderID string
+	Addr                 string
+	WebDir               string
+	ProviderID           string
+	VulkanUseProviderUID bool
 }
 
 func isLoopbackAddr(addr string) bool {
@@ -59,7 +60,7 @@ func startDashboard(
 	reg := dashboard.NewRegistry()
 	probes := []dashboard.Probe{
 		capability.CapabilityDiscoveryProbe{Collect: caps.Capabilities},
-		capability.RootlessPodmanCDIProbe{DetectRuntimes: capability.DetectRuntimes},
+		capability.RootlessPodmanCDIProbe{VulkanUseProviderUID: opts.VulkanUseProviderUID},
 		capability.ModelMountProbe{},
 		allowlist.PolicyProbe{Checker: checker},
 		containerengine.PrivilegeDroppingProbe{},

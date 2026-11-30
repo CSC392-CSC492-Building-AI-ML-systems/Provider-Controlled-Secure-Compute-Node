@@ -83,7 +83,7 @@ func detectPodman(ctx context.Context) (dashboard.PodmanInfo, error) {
 	}
 
 	// Exec to get host info of podman program
-	output, err := exec.CommandContext(ctx, path, "info", "--format", "json").Output()
+	output, err := exec.CommandContext(ctx, path, "--remote=false", "info", "--format", "json").Output()
 	
 	// If any error, return empty podman with resulting error
 	if err != nil {

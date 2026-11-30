@@ -10,8 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
@@ -21,6 +23,35 @@ import (
 type VulkanGPU struct {
 	dashboard.GPU
 	DriverVersion string
+	Access        VulkanDeviceAccess
+}
+
+// VulkanDeviceAccess records how a detected GPU render node can be opened.
+type VulkanDeviceAccess int
+
+const (
+	VulkanProviderAccess VulkanDeviceAccess = iota
+	VulkanGroupAccess
+	VulkanPublicAccess
+)
+
+// SelectVulkanGPU selects the first GPU the configured container identity can
+// access. The caller passes the returned keepGroups flag to rootless Podman.
+func SelectVulkanGPU(gpus []VulkanGPU, ociRuntime string, useProviderUID bool) (VulkanGPU, bool, error) {
+	var accessErr error
+	for _, gpu := range gpus {
+		switch {
+		case useProviderUID || gpu.Access == VulkanPublicAccess:
+			return gpu, false, nil
+		case gpu.Access == VulkanGroupAccess && ociRuntime == "crun":
+			return gpu, true, nil
+		case gpu.Access == VulkanGroupAccess:
+			accessErr = fmt.Errorf("%s uses group access; configure crun for rootless Podman", gpu.RenderNode)
+		default:
+			accessErr = fmt.Errorf("%s requires device group access or -job-vulkan-use-provider-uid for a per-user ACL", gpu.RenderNode)
+		}
+	}
+	return VulkanGPU{}, false, accessErr
 }
 
 // DiscoverVulkan finds AMD and Intel GPUs supported by the host's Vulkan driver.
@@ -46,6 +77,7 @@ type drmNode struct {
 	device   string
 	vendor   string
 	pciBusID string
+	access   VulkanDeviceAccess
 }
 
 func renderNodes(fsys fs.FS) (map[string]drmNode, error) {
@@ -56,6 +88,10 @@ func renderNodes(fsys fs.FS) (map[string]drmNode, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("list DRM render nodes: %w", err)
+	}
+	groups, err := os.Getgroups()
+	if err != nil {
+		return nil, fmt.Errorf("read provider supplementary groups: %w", err)
 	}
 	nodes := make(map[string]drmNode)
 	for _, entry := range entries {
@@ -84,10 +120,25 @@ func renderNodes(fsys fs.FS) (map[string]drmNode, error) {
 					break
 				}
 			}
-			nodes[strings.TrimSpace(string(number))] = drmNode{device: "/" + dev, vendor: id, pciBusID: pciBusID}
+			nodes[strings.TrimSpace(string(number))] = drmNode{
+				device: "/" + dev, vendor: id, pciBusID: pciBusID,
+				access: vulkanDeviceAccess(info, groups),
+			}
 		}
 	}
 	return nodes, nil
+}
+
+func vulkanDeviceAccess(info fs.FileInfo, groups []int) VulkanDeviceAccess {
+	switch {
+	case info.Mode().Perm()&0o006 == 0o006:
+		return VulkanPublicAccess
+	case info.Mode().Perm()&0o060 == 0o060:
+		if stat, ok := info.Sys().(*syscall.Stat_t); ok && slices.Contains(groups, int(stat.Gid)) {
+			return VulkanGroupAccess
+		}
+	}
+	return VulkanProviderAccess
 }
 
 // vulkaninfo --text reports a device-local heap and DRM major/minor per GPU.
@@ -109,6 +160,7 @@ func parseVulkanInfo(output []byte, nodes map[string]drmNode) ([]VulkanGPU, erro
 		}
 		seen[number] = true
 		gpu.RenderNode = node.device
+		gpu.Access = node.access
 		gpu.PCIBusID = node.pciBusID
 		gpu.VRAMTotalMB = int(localSize >> 20)
 		gpu.Index = len(gpus)

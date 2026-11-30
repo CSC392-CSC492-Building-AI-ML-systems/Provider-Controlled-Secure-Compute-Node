@@ -159,7 +159,9 @@ func TestLaunchRequestUsesInferenceWorkspaceAndOllamaPolicy(t *testing.T) {
 
 func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 	engine := testEngine(t)
-	engine.detectCDI = func(context.Context) (capability.CDIStatus, error) { return capability.CDIAvailable, nil }
+	engine.gpuRuntime = func(context.Context) (capability.CDIStatus, string, error) {
+		return capability.CDIAvailable, "crun", nil
+	}
 	var create []string
 	engine.run = func(_ context.Context, args ...string) (string, error) {
 		if args[0] == "create" {
@@ -201,7 +203,9 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 
 func TestLaunchRequestRefusesGPUWithoutDevices(t *testing.T) {
 	engine := testEngine(t)
-	engine.detectCDI = func(context.Context) (capability.CDIStatus, error) { return capability.CDIUnavailable, nil }
+	engine.gpuRuntime = func(context.Context) (capability.CDIStatus, string, error) {
+		return capability.CDIUnavailable, "crun", nil
+	}
 	engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) { return nil, nil }
 	engine.run = func(context.Context, ...string) (string, error) {
 		t.Fatal("called Podman without GPU devices")
@@ -228,12 +232,12 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			engine := testEngine(t)
 			engine.VulkanUseProviderUID = tc.useProviderUID
-			engine.detectCDI = func(context.Context) (capability.CDIStatus, error) {
-				return capability.CDIUnavailable, errors.New("NVIDIA CDI unavailable")
+			engine.gpuRuntime = func(context.Context) (capability.CDIStatus, string, error) {
+				return capability.CDIUnavailable, "crun", errors.New("NVIDIA CDI unavailable")
 			}
 			engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) {
 				return []capability.VulkanGPU{
-					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}},
+					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}, Access: capability.VulkanGroupAccess},
 					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD130"}},
 				}, nil
 			}
@@ -279,11 +283,11 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 
 func TestGPUFlagsPreferVulkanOverUnverifiedCDI(t *testing.T) {
 	engine := testEngine(t)
-	engine.detectCDI = func(context.Context) (capability.CDIStatus, error) {
-		return capability.CDIUnverified, nil
+	engine.gpuRuntime = func(context.Context) (capability.CDIStatus, string, error) {
+		return capability.CDIUnverified, "crun", nil
 	}
 	engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) {
-		return []capability.VulkanGPU{{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}}}, nil
+		return []capability.VulkanGPU{{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}, Access: capability.VulkanGroupAccess}}, nil
 	}
 	_, flags, err := engine.gpuFlags(context.Background())
 	if err != nil || !slices.Contains(flags, "--device=/dev/dri/renderD128:/dev/dri/renderD128:rw") {

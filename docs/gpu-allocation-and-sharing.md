@@ -12,8 +12,8 @@ GPU-required workloads prefer the NVIDIA CDI device:
 nvidia.com/gpu=all
 ```
 
-On AMD and Intel hosts the runner can instead pass the first DRM render node
-matched by Vulkan discovery. The runner sets `OLLAMA_JOB_REQUIRE_GPU=1`, so the curated inference job
+On AMD and Intel hosts the runner can instead pass the first accessible DRM
+render node matched by Vulkan discovery. The runner sets `OLLAMA_JOB_REQUIRE_GPU=1`, so the curated inference job
 fails if it cannot actually use a GPU. CPU workloads do not receive a GPU
 device.
 

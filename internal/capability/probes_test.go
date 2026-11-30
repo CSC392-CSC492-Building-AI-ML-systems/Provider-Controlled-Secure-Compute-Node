@@ -31,7 +31,11 @@ func TestGPUProbeRequiresSupportedDevice(t *testing.T) {
 	probe.discoverVulkan = func(context.Context) ([]VulkanGPU, error) {
 		return []VulkanGPU{{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}}}, nil
 	}
+	if got := probe.Run(context.Background()); got.Status != dashboard.ProbeFail {
+		t.Errorf("per-user-only render access passed without UID opt-in: %+v", got)
+	}
+	probe.VulkanUseProviderUID = true
 	if got := probe.Run(context.Background()); got.Status != dashboard.ProbePass {
-		t.Errorf("Vulkan discovery failed after CDI error: %+v", got)
+		t.Errorf("Vulkan per-user ACL mode failed after CDI error: %+v", got)
 	}
 }
