@@ -33,12 +33,12 @@ type Engine struct {
 	Output     io.Writer
 	allowlist  *allowlist.Checker
 	run        func(context.Context, ...string) (string, error)
-	cdiReady   func(context.Context) (bool, error)
+	detectCDI  func(context.Context) (capability.CDIStatus, error)
 	vulkanGPUs func(context.Context) ([]capability.VulkanGPU, error)
 }
 
 func New(checker *allowlist.Checker) *Engine {
-	return &Engine{allowlist: checker, run: runPodman, cdiReady: detectCDIReady, vulkanGPUs: capability.DiscoverVulkan}
+	return &Engine{allowlist: checker, run: runPodman, detectCDI: detectCDI, vulkanGPUs: capability.DiscoverVulkan}
 }
 
 // Require an explicit registry and an untagged repository; disallow alternate

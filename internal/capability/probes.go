@@ -71,6 +71,7 @@ func (p CapabilityDiscoveryProbe) Run(ctx context.Context) dashboard.ProbeResult
 // CDI or an AMD/Intel Vulkan render node is detected.
 type RootlessPodmanCDIProbe struct {
 	DetectRuntimes RuntimeDetector
+	discoverVulkan func(context.Context) ([]VulkanGPU, error)
 }
 
 // ID returns the stable identifier for the rootless Podman/CDI probe.
@@ -82,18 +83,13 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 	if detect == nil {
 		detect = DetectRuntimes
 	}
-	runtimes, err := detect(ctx)
-	if err != nil {
-		return dashboard.ProbeResult{
-			Status:  dashboard.ProbeFail,
-			Message: fmt.Sprintf("runtime detection failed: %v", err),
-		}
-	}
+	runtimes, runtimeErr := detect(ctx)
 	if !runtimes.Podman.Installed {
-		return dashboard.ProbeResult{
-			Status:  dashboard.ProbeFail,
-			Message: "Podman not installed",
+		message := "Podman not installed"
+		if runtimeErr != nil {
+			message = fmt.Sprintf("runtime detection failed: %v", runtimeErr)
 		}
+		return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: message}
 	}
 	if !runtimes.Podman.Rootless {
 		return dashboard.ProbeResult{
@@ -101,26 +97,34 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 			Message: "Podman is installed but is not running rootless",
 		}
 	}
-	if !runtimes.CDI.Available {
-		gpus, err := DiscoverVulkan(ctx)
-		if err != nil {
-			return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: err.Error()}
-		}
-		if len(gpus) > 0 {
-			return dashboard.ProbeResult{
-				Status:  dashboard.ProbePass,
-				Message: fmt.Sprintf("Podman %s is rootless and Vulkan found %s", runtimes.Podman.Version, gpus[0].RenderNode),
-			}
-		}
+	cdi := NVIDIACDIStatus(runtimes.CDI)
+	if cdi == CDIAvailable {
 		return dashboard.ProbeResult{
-			Status:  dashboard.ProbeFail,
-			Message: "no CDI spec or Vulkan render node found",
+			Status:  dashboard.ProbePass,
+			Message: fmt.Sprintf("Podman %s is rootless and NVIDIA CDI is available", runtimes.Podman.Version),
 		}
 	}
-	return dashboard.ProbeResult{
-		Status:  dashboard.ProbePass,
-		Message: fmt.Sprintf("Podman %s is rootless and CDI is available", runtimes.Podman.Version),
+	discover := p.discoverVulkan
+	if discover == nil {
+		discover = DiscoverVulkan
 	}
+	gpus, vulkanErr := discover(ctx)
+	if vulkanErr == nil && len(gpus) > 0 {
+		return dashboard.ProbeResult{
+			Status:  dashboard.ProbePass,
+			Message: fmt.Sprintf("Podman %s is rootless and Vulkan found %s", runtimes.Podman.Version, gpus[0].RenderNode),
+		}
+	}
+	if cdi == CDIUnverified {
+		return dashboard.ProbeResult{
+			Status:  dashboard.ProbeWarn,
+			Message: "NVIDIA device and a CDI spec found. Use nvidia-ctk cdi list to verify nvidia.com/gpu=all.",
+		}
+	}
+	if err := errors.Join(runtimeErr, vulkanErr); err != nil {
+		return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: err.Error()}
+	}
+	return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: "no NVIDIA CDI device or AMD/Intel Vulkan render node found"}
 }
 
 // ModelMountProbe passes when /var/cache/models exists as a readable directory.

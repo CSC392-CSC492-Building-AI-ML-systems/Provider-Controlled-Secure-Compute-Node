@@ -159,7 +159,7 @@ func TestLaunchRequestUsesInferenceWorkspaceAndOllamaPolicy(t *testing.T) {
 
 func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 	engine := testEngine(t)
-	engine.cdiReady = func(context.Context) (bool, error) { return true, nil }
+	engine.detectCDI = func(context.Context) (capability.CDIStatus, error) { return capability.CDIAvailable, nil }
 	var create []string
 	engine.run = func(_ context.Context, args ...string) (string, error) {
 		if args[0] == "create" {
@@ -201,7 +201,7 @@ func TestLaunchRequestAddsNVIDIACDIWhenGPUIsRequired(t *testing.T) {
 
 func TestLaunchRequestRefusesGPUWithoutDevices(t *testing.T) {
 	engine := testEngine(t)
-	engine.cdiReady = func(context.Context) (bool, error) { return false, nil }
+	engine.detectCDI = func(context.Context) (capability.CDIStatus, error) { return capability.CDIUnavailable, nil }
 	engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) { return nil, nil }
 	engine.run = func(context.Context, ...string) (string, error) {
 		t.Fatal("called Podman without GPU devices")
@@ -228,7 +228,9 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			engine := testEngine(t)
 			engine.VulkanUseProviderUID = tc.useProviderUID
-			engine.cdiReady = func(context.Context) (bool, error) { return false, errors.New("NVIDIA CDI unavailable") }
+			engine.detectCDI = func(context.Context) (capability.CDIStatus, error) {
+				return capability.CDIUnavailable, errors.New("NVIDIA CDI unavailable")
+			}
 			engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) {
 				return []capability.VulkanGPU{
 					{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}},
@@ -272,6 +274,25 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 				t.Errorf("Vulkan isolation flags = %v", create)
 			}
 		})
+	}
+}
+
+func TestGPUFlagsPreferVulkanOverUnverifiedCDI(t *testing.T) {
+	engine := testEngine(t)
+	engine.detectCDI = func(context.Context) (capability.CDIStatus, error) {
+		return capability.CDIUnverified, nil
+	}
+	engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) {
+		return []capability.VulkanGPU{{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}}}, nil
+	}
+	_, flags, err := engine.gpuFlags(context.Background())
+	if err != nil || !slices.Contains(flags, "--device=/dev/dri/renderD128:/dev/dri/renderD128:rw") {
+		t.Fatalf("with Vulkan GPU: flags %v, err %v", flags, err)
+	}
+	engine.vulkanGPUs = func(context.Context) ([]capability.VulkanGPU, error) { return nil, nil }
+	_, flags, err = engine.gpuFlags(context.Background())
+	if err != nil || !slices.Contains(flags, "--device=nvidia.com/gpu=all") {
+		t.Fatalf("without Vulkan GPU: flags %v, err %v", flags, err)
 	}
 }
 

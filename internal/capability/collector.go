@@ -37,7 +37,7 @@ func (c *GPUCollector) Capabilities(ctx context.Context) (dashboard.CapabilityRe
 	if len(vulkanGPUs) == 0 {
 		return report, nil
 	}
-	vulkanFirst := len(report.GPUs) == 0 || !NVIDIACDIAvailable(report.Runtimes.CDI)
+	vulkanFirst := len(report.GPUs) == 0 || NVIDIACDIStatus(report.Runtimes.CDI) != CDIAvailable
 	if vulkanFirst {
 		report.Driver = dashboard.DriverInfo{Version: vulkanGPUs[0].DriverVersion}
 	}

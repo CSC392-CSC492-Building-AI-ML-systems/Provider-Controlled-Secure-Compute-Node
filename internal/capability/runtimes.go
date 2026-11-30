@@ -41,17 +41,29 @@ func DetectRuntimes(ctx context.Context) (dashboard.Runtimes, error) {
 // NVIDIACDIDevice is the provider's existing NVIDIA device assignment.
 const NVIDIACDIDevice = "nvidia.com/gpu=all"
 
-// NVIDIACDIAvailable checks for the NVIDIA device entry. If the toolkit is
-// absent, spec-file detection cannot identify the vendor by itself.
-func NVIDIACDIAvailable(cdi dashboard.CDIInfo) bool {
+// CDIStatus records whether NVIDIA CDI discovery confirmed the device name.
+type CDIStatus int
+
+const (
+	CDIUnavailable CDIStatus = iota
+	CDIUnverified
+	CDIAvailable
+)
+
+// NVIDIACDIStatus checks the host device and toolkit output. Without the
+// toolkit, the presence of a spec file does not identify which GPU it exposes.
+func NVIDIACDIStatus(cdi dashboard.CDIInfo) CDIStatus {
+	info, err := os.Stat("/dev/nvidiactl")
+	if err != nil || info.Mode()&fs.ModeCharDevice == 0 {
+		return CDIUnavailable
+	}
 	if slices.Contains(cdi.Devices, NVIDIACDIDevice) {
-		return true
+		return CDIAvailable
 	}
 	if cdi.Available && len(cdi.Devices) == 0 {
-		info, err := os.Stat("/dev/nvidiactl")
-		return err == nil && info.Mode()&fs.ModeCharDevice != 0
+		return CDIUnverified
 	}
-	return false
+	return CDIUnavailable
 }
 
 // detectPodman locates Podman, reads its host information, and reports its runtime details.

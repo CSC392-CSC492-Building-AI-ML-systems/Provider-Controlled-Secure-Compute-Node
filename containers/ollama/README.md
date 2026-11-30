@@ -228,8 +228,10 @@ next run.
 ## GPU inference
 
 The provider can require GPU inference with `-job-require-gpu`. It prefers the
-NVIDIA CDI device `nvidia.com/gpu=all` when available. Otherwise it passes one
-AMD or Intel DRM render node and enables Vulkan in the pinned Ollama image.
+NVIDIA CDI device `nvidia.com/gpu=all` when discovery confirms it. Otherwise
+it passes one AMD or Intel DRM render node and enables Vulkan in the pinned
+Ollama image. When the NVIDIA toolkit is absent and no Vulkan GPU is found,
+the agent lets Podman try resolving a locally installed NVIDIA CDI spec.
 The image includes the Vulkan runtime and Mesa drivers.
 
 ### AMD and Intel host setup
