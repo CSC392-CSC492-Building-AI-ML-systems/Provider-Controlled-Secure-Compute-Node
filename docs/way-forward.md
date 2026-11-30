@@ -28,6 +28,9 @@ locally through `gpu-ctl` (see [provider controls](provider-controls.md#local-pr
 - Live dashboard attached to `node-agent -serve` via `-dashboard` (loopback),
   with adapters from the lease manager, capability probes, and a verification
   guide. See [live dashboard testing](dashboard-live-testing.md).
+- Single-machine demo runbook and helper script for submission walkthroughs.
+  See [single-machine demonstration](single-machine-demo.md) and
+  [`scripts/demo-single-machine.sh`](../scripts/demo-single-machine.sh).
 
 ## Next tasks
 

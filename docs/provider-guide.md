@@ -96,7 +96,18 @@ and refuses new work until you run `gpu-ctl resume`.
 Verification steps: [Live dashboard testing](dashboard-live-testing.md).  
 API contract: [Dashboard API](dashboard-api.md).
 
-## 6. Security review and failure drills
+## 6. Single-machine demo
+
+For the graded walkthrough (lease → execute → drain → reclaim, optional
+dashboard and coordinator registration), follow
+[Single-machine demonstration](single-machine-demo.md). Quick automated check:
+
+```sh
+./scripts/demo-single-machine.sh           # control socket + live dashboard API
+./scripts/demo-single-machine.sh --podman  # also runs the rootless hello smoke
+```
+
+## 7. Security review and failure drills
 
 Before lending a real GPU:
 
@@ -105,7 +116,7 @@ Before lending a real GPU:
    reclaim, drain).
 3. On Linux, run `./scripts/smoke-podman.sh`.
 
-## 7. Federation (registration and heartbeat)
+## 8. Federation (registration and heartbeat)
 
 Copy [examples/node-config.json](../examples/node-config.json) and pass it to
 serve mode:
@@ -167,6 +178,7 @@ offer protocol for future polling.
 
 | Topic | Document |
 | --- | --- |
+| Graded single-machine demo | [single-machine-demo.md](single-machine-demo.md) |
 | Isolation flags and smoke test | [podman-execution.md](podman-execution.md) |
 | Drain / reclaim / socket | [provider-controls.md](provider-controls.md) |
 | Digest policy | [allowlist.md](allowlist.md) |
