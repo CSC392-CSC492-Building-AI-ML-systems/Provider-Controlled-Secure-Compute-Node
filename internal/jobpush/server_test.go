@@ -74,7 +74,7 @@ func newTestServer(t *testing.T, runner testRunner, ollama string) (*httptest.Se
 	recorder := make(testRecorder, 4)
 	reporter := &Reporter{Coordinator: recorder}
 	manager := lease.NewManager(checker, runner, reporter)
-	server := httptest.NewServer(Handler(manager, reporter, token, ollama, true, log.New(io.Discard, "", 0)))
+	server := httptest.NewServer(Handler(manager, reporter, token, ollama, true, "nvidia.com/gpu=0", log.New(io.Discard, "", 0)))
 	server.Client().Timeout = 5 * time.Second
 	t.Cleanup(server.Close)
 	return server, manager, recorder
@@ -189,7 +189,7 @@ func TestRequesterStreamsAndHonorsDrain(t *testing.T) {
 
 func TestRequesterOllamaResultIsPrivate(t *testing.T) {
 	server, _, reports := newTestServer(t, func(gotDigest string, request *lease.InferenceRequest) (lease.Workload, error) {
-		if gotDigest != digest || request == nil || request.Prompt != "What is a GPU?" || !request.RequireGPU {
+		if gotDigest != digest || request == nil || request.Prompt != "What is a GPU?" || !request.RequireGPU || request.GPUDevice != "nvidia.com/gpu=0" {
 			t.Errorf("unexpected inference launch: %q, %+v", gotDigest, request)
 		}
 		return &testWorkload{response: &lease.InferenceResponse{Status: "ok", Response: "generated text", Processor: "gpu"}}, nil

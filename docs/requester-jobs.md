@@ -89,8 +89,15 @@ above, start the provider with that same digest.
 ```
 
 The configured image and the model from the verified volume receive all
-prompt jobs. Add `-job-require-gpu` on a provider with NVIDIA CDI to require
-GPU inference. The example exercises CPU inference.
+prompt jobs. Add `-job-require-gpu` and the provider-selected CDI device on a
+provider with NVIDIA CDI to require GPU inference. For example:
+
+```sh
+-job-require-gpu -job-gpu-device nvidia.com/gpu=0
+```
+
+Only that CDI device is passed to the job; `nvidia.com/gpu=all` is rejected.
+Without those flags, the example exercises CPU inference.
 
 ```sh
 /tmp/provider-jobs/job-request -prompt 'Explain what a GPU is in one sentence.' \
