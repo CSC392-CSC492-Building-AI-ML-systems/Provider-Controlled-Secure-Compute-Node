@@ -6,19 +6,11 @@ rootless Podman runner implementation.
 
 ## Current behavior
 
-GPU-required workloads prefer the NVIDIA CDI device:
-
-```text
-nvidia.com/gpu=all
-```
-
-On AMD and Intel hosts the runner can instead pass the first accessible DRM
-render node matched by Vulkan discovery. The runner sets `OLLAMA_JOB_REQUIRE_GPU=1`, so the curated inference job
-fails if it cannot actually use a GPU. CPU workloads do not receive a GPU
-device.
-
-The current NVIDIA path exposes all CDI-visible GPUs to the workload. The
-Vulkan path exposes one render node.
+For GPU-required jobs, the provider selects one NVIDIA CDI device or one
+AMD/Intel DRM render node. The runner only exposes the selected device to the
+container. It sets `OLLAMA_JOB_REQUIRE_GPU=1` so the curated inference job
+fails unless Ollama uses the GPU. See
+[Provider-selected GPU access](restricted-gpu-access.md) for configuration.
 
 ## Future provider-controlled allocation
 

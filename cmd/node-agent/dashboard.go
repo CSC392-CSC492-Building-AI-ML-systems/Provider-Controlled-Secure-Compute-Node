@@ -24,6 +24,7 @@ type dashboardOpts struct {
 	WebDir               string
 	ProviderID           string
 	VulkanUseProviderUID bool
+	GPUDevice            string
 }
 
 func isLoopbackAddr(addr string) bool {
@@ -56,11 +57,11 @@ func startDashboard(
 		return nil, fmt.Errorf("refusing non-loopback dashboard address %q", opts.Addr)
 	}
 	adapter := dashboard.NewAgentAdapter(manager, opts.ProviderID)
-	caps := capability.NewGPUCollector(opts.VulkanUseProviderUID)
+	caps := capability.NewGPUCollector(opts.GPUDevice, opts.VulkanUseProviderUID)
 	reg := dashboard.NewRegistry()
 	probes := []dashboard.Probe{
 		capability.CapabilityDiscoveryProbe{Collect: caps.Capabilities},
-		capability.RootlessPodmanCDIProbe{VulkanUseProviderUID: opts.VulkanUseProviderUID},
+		capability.RootlessPodmanCDIProbe{VulkanUseProviderUID: opts.VulkanUseProviderUID, GPUDevice: opts.GPUDevice},
 		capability.ModelMountProbe{},
 		allowlist.PolicyProbe{Checker: checker},
 		containerengine.PrivilegeDroppingProbe{},

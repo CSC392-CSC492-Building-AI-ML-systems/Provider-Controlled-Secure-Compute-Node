@@ -9,17 +9,17 @@ import (
 func TestVulkanCapabilitiesFollowLaunchPolicy(t *testing.T) {
 	for _, useProviderUID := range []bool{false, true} {
 		report := dashboard.CapabilityReport{
-			Runtimes: dashboard.Runtimes{Podman: dashboard.PodmanInfo{Installed: true, Rootless: true, OCIRuntime: "crun"}},
+			Runtimes: dashboard.Runtimes{CDI: dashboard.CDIInfo{Devices: []string{"nvidia.com/gpu=0"}}, Podman: dashboard.PodmanInfo{Installed: true, Rootless: true, OCIRuntime: "crun"}},
 		}
 		gpus := []VulkanGPU{
 			{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}, DriverVersion: "1", Access: VulkanProviderAccess},
 			{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}, DriverVersion: "2", Access: VulkanGroupAccess},
 		}
-		device, _, err := SelectVulkanGPU(gpus, "crun", useProviderUID)
+		device, _, err := SelectVulkanGPU(gpus, "", "crun", useProviderUID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		addGPUCapabilities(&report, gpus, CDIUnavailable, useProviderUID)
+		addGPUCapabilities(&report, gpus, CDIUnavailable, "", useProviderUID)
 		first := report.GPUs[0]
 		if first.RenderNode != device.RenderNode || report.Driver.Version != device.DriverVersion ||
 			first.PassthroughUnavailable || report.GPUs[1].PassthroughUnavailable == useProviderUID {
@@ -43,11 +43,11 @@ func TestNVIDIACapabilitiesRequireAUsableCDIPath(t *testing.T) {
 			report := dashboard.CapabilityReport{
 				GPUs:     []dashboard.GPU{{Name: "NVIDIA GPU"}},
 				Driver:   dashboard.DriverInfo{Version: "560"},
-				Runtimes: dashboard.Runtimes{Podman: dashboard.PodmanInfo{Installed: true, Rootless: true, OCIRuntime: "crun"}},
+				Runtimes: dashboard.Runtimes{CDI: dashboard.CDIInfo{Devices: []string{"nvidia.com/gpu=0"}}, Podman: dashboard.PodmanInfo{Installed: true, Rootless: true, OCIRuntime: "crun"}},
 			}
 			addGPUCapabilities(&report, []VulkanGPU{
 				{GPU: dashboard.GPU{Name: "Intel GPU", RenderNode: "/dev/dri/renderD128"}, DriverVersion: "25", Access: VulkanGroupAccess},
-			}, tc.cdi, false)
+			}, tc.cdi, "", false)
 			if report.GPUs[0].Name != tc.firstGPU || report.GPUs[0].PassthroughUnavailable {
 				t.Fatalf("unexpected first GPU: %+v", report.GPUs)
 			}
@@ -64,10 +64,29 @@ func TestGPUCapabilitiesMarkAllDevicesUnavailableWithoutAccess(t *testing.T) {
 	report := dashboard.CapabilityReport{GPUs: []dashboard.GPU{{Name: "NVIDIA GPU"}}}
 	addGPUCapabilities(&report, []VulkanGPU{
 		{GPU: dashboard.GPU{Name: "Intel GPU", RenderNode: "/dev/dri/renderD128"}, Access: VulkanProviderAccess},
-	}, CDIUnavailable, false)
+	}, CDIUnavailable, "", false)
 	for _, gpu := range report.GPUs {
 		if !gpu.PassthroughUnavailable {
 			t.Errorf("GPU without an available launch path: %+v", gpu)
+		}
+	}
+}
+
+func TestGPUCapabilitiesFollowAnExplicitProviderSelection(t *testing.T) {
+	report := dashboard.CapabilityReport{
+		GPUs:     []dashboard.GPU{{Index: 0, Name: "NVIDIA GPU"}},
+		Runtimes: dashboard.Runtimes{Podman: dashboard.PodmanInfo{OCIRuntime: "crun"}},
+	}
+	addGPUCapabilities(&report, []VulkanGPU{
+		{GPU: dashboard.GPU{Name: "Intel GPU", RenderNode: "/dev/dri/renderD128"}, Access: VulkanGroupAccess},
+		{GPU: dashboard.GPU{Name: "AMD GPU", RenderNode: "/dev/dri/renderD129"}, Access: VulkanGroupAccess},
+	}, CDIUnavailable, "/dev/dri/renderD129", false)
+	if report.GPUs[0].Name != "AMD GPU" || report.GPUs[0].PassthroughUnavailable {
+		t.Fatalf("selected GPU = %+v", report.GPUs)
+	}
+	for _, gpu := range report.GPUs[1:] {
+		if !gpu.PassthroughUnavailable {
+			t.Errorf("unselected GPU still available: %+v", gpu)
 		}
 	}
 }

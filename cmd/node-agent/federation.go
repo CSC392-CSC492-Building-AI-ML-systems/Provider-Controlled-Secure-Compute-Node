@@ -15,17 +15,17 @@ import (
 )
 
 // discoverFunc collects the capability report used to register.
-type discoverFunc func(ctx context.Context, vulkanUseProviderUID bool) dashboard.CapabilityReport
+type discoverFunc func(ctx context.Context, gpuDevice string, vulkanUseProviderUID bool) dashboard.CapabilityReport
 
 // discoverCapabilities returns the host report for coordinator registration.
-func discoverCapabilities(ctx context.Context, vulkanUseProviderUID bool) dashboard.CapabilityReport {
-	report, _ := capability.NewGPUCollector(vulkanUseProviderUID).Capabilities(ctx)
+func discoverCapabilities(ctx context.Context, gpuDevice string, vulkanUseProviderUID bool) dashboard.CapabilityReport {
+	report, _ := capability.NewGPUCollector(gpuDevice, vulkanUseProviderUID).Capabilities(ctx)
 	return report
 }
 
 // newHeartbeat discovers capabilities and builds the registration payload.
-func newHeartbeat(ctx context.Context, cfg config.Config, client coordinator.Client, discover discoverFunc, vulkanUseProviderUID bool, logger *log.Logger) (*agent.Heartbeat, error) {
-	report := discover(ctx, vulkanUseProviderUID)
+func newHeartbeat(ctx context.Context, cfg config.Config, client coordinator.Client, discover discoverFunc, opts jobPushOptions, logger *log.Logger) (*agent.Heartbeat, error) {
+	report := discover(ctx, opts.requiredGPUDevice(), opts.vulkanUseProviderUID)
 	registration, err := agent.BuildRegistration(report, agent.RegistrationOptions{
 		AcceptedTiers: cfg.AcceptedTiers,
 		ExtraRuntimes: cfg.Runtimes,

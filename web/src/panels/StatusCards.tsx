@@ -13,7 +13,7 @@ export function StatusCards() {
   const live = metrics.data?.gpus.find((m) => m.uuid === gpu?.uuid)
   const podman = caps.data?.runtimes.podman
   const cdi = caps.data?.runtimes.cdi
-  const nvidiaCDI = cdi?.devices.includes('nvidia.com/gpu=all') ? 'nvidia.com/gpu=all' : 'CDI unverified'
+  const nvidiaCDI = cdi?.devices.some((device) => device.startsWith('nvidia.com/gpu=') && device !== 'nvidia.com/gpu=all') ? 'NVIDIA CDI' : 'CDI unverified'
 
   return (
     <section className="cards">

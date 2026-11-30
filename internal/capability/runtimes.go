@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -38,9 +37,6 @@ func DetectRuntimes(ctx context.Context) (dashboard.Runtimes, error) {
 	return runtimes, errors.Join(podmanErr, cdiErr)
 }
 
-// NVIDIACDIDevice is the provider's existing NVIDIA device assignment.
-const NVIDIACDIDevice = "nvidia.com/gpu=all"
-
 // CDIStatus records whether NVIDIA CDI discovery confirmed the device name.
 type CDIStatus int
 
@@ -52,16 +48,22 @@ const (
 
 // NVIDIACDIStatus checks the host device and toolkit output. Without the
 // toolkit, the presence of a spec file does not identify which GPU it exposes.
-func NVIDIACDIStatus(cdi dashboard.CDIInfo) CDIStatus {
-	info, err := os.Stat("/dev/nvidiactl")
-	if err != nil || info.Mode()&fs.ModeCharDevice == 0 {
+func NVIDIACDIStatus(cdi dashboard.CDIInfo, selected string) CDIStatus {
+	if selected != "" && !IsNVIDIACDIDevice(selected) {
 		return CDIUnavailable
 	}
-	if slices.Contains(cdi.Devices, NVIDIACDIDevice) {
-		return CDIAvailable
+	for _, device := range cdi.Devices {
+		if IsNVIDIACDIDevice(device) && ValidGPUDevice(device) && (selected == "" || selected == device) {
+			return CDIAvailable
+		}
 	}
 	if cdi.Available && len(cdi.Devices) == 0 {
-		return CDIUnverified
+		for _, path := range []string{"/dev/nvidiactl", "/dev/dxg"} {
+			info, err := os.Stat(path)
+			if err == nil && info.Mode()&fs.ModeCharDevice != 0 {
+				return CDIUnverified
+			}
+		}
 	}
 	return CDIUnavailable
 }

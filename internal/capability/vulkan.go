@@ -35,14 +35,20 @@ const (
 
 // SelectVulkanGPU selects the first GPU the configured container identity can
 // access. The caller passes the returned keepGroups flag to rootless Podman.
-func SelectVulkanGPU(gpus []VulkanGPU, ociRuntime string, useProviderUID bool) (VulkanGPU, bool, error) {
+func SelectVulkanGPU(gpus []VulkanGPU, selected, ociRuntime string, useProviderUID bool) (VulkanGPU, bool, error) {
 	var accessErr error
 	for _, gpu := range gpus {
+		if selected != "" && gpu.RenderNode != selected {
+			continue
+		}
 		keepGroups, err := gpu.accessFlags(ociRuntime, useProviderUID)
 		if err == nil {
 			return gpu, keepGroups, nil
 		}
 		accessErr = err
+	}
+	if accessErr == nil && selected != "" {
+		accessErr = fmt.Errorf("no AMD/Intel Vulkan GPU matched %s", selected)
 	}
 	return VulkanGPU{}, false, accessErr
 }

@@ -72,6 +72,7 @@ func (p CapabilityDiscoveryProbe) Run(ctx context.Context) dashboard.ProbeResult
 type RootlessPodmanCDIProbe struct {
 	DetectRuntimes       RuntimeDetector
 	VulkanUseProviderUID bool
+	GPUDevice            string
 	discoverVulkan       func(context.Context) ([]VulkanGPU, error)
 }
 
@@ -98,19 +99,25 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 			Message: "Podman is installed but is not running rootless",
 		}
 	}
-	cdi := NVIDIACDIStatus(runtimes.CDI)
+	cdi := NVIDIACDIStatus(runtimes.CDI, p.GPUDevice)
 	if cdi == CDIAvailable {
 		return dashboard.ProbeResult{
 			Status:  dashboard.ProbePass,
 			Message: fmt.Sprintf("Podman %s is rootless and NVIDIA CDI is available", runtimes.Podman.Version),
 		}
 	}
+	if IsNVIDIACDIDevice(p.GPUDevice) && cdi == CDIUnavailable {
+		return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: "provider-selected NVIDIA CDI device unavailable: " + p.GPUDevice}
+	}
+	if IsNVIDIACDIDevice(p.GPUDevice) && cdi == CDIUnverified {
+		return dashboard.ProbeResult{Status: dashboard.ProbeWarn, Message: "use nvidia-ctk cdi list to verify " + p.GPUDevice}
+	}
 	discover := p.discoverVulkan
 	if discover == nil {
 		discover = DiscoverVulkan
 	}
 	gpus, vulkanErr := discover(ctx)
-	gpu, _, accessErr := SelectVulkanGPU(gpus, runtimes.Podman.OCIRuntime, p.VulkanUseProviderUID)
+	gpu, _, accessErr := SelectVulkanGPU(gpus, p.GPUDevice, runtimes.Podman.OCIRuntime, p.VulkanUseProviderUID)
 	if vulkanErr == nil && gpu.RenderNode != "" {
 		return dashboard.ProbeResult{
 			Status:  dashboard.ProbePass,
@@ -120,7 +127,7 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 	if cdi == CDIUnverified {
 		return dashboard.ProbeResult{
 			Status:  dashboard.ProbeWarn,
-			Message: "NVIDIA device and a CDI spec found. Use nvidia-ctk cdi list to verify nvidia.com/gpu=all.",
+			Message: "NVIDIA device and a CDI spec found. Use nvidia-ctk cdi list to verify a single NVIDIA GPU.",
 		}
 	}
 	if err := errors.Join(runtimeErr, vulkanErr, accessErr); err != nil {

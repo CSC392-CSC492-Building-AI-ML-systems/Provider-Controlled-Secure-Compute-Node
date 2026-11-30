@@ -89,7 +89,7 @@ func TestSelectVulkanGPUForContainerIdentity(t *testing.T) {
 		{"public with runc", []VulkanGPU{group, public}, "runc", false, public.RenderNode, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			gpu, keepGroups, err := SelectVulkanGPU(tc.gpus, tc.runtime, tc.providerUID)
+			gpu, keepGroups, err := SelectVulkanGPU(tc.gpus, "", tc.runtime, tc.providerUID)
 			if gpu.RenderNode != tc.wantNode || keepGroups != tc.keepGroups || (err != nil) != (tc.wantNode == "") {
 				t.Fatalf("SelectVulkanGPU = %q, keepGroups=%t, err=%v", gpu.RenderNode, keepGroups, err)
 			}

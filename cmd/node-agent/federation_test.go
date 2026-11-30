@@ -72,7 +72,7 @@ func (f *fakeP16) with(fn func(*fakeP16)) {
 	fn(f)
 }
 
-func gpuReport(context.Context, bool) dashboard.CapabilityReport {
+func gpuReport(context.Context, string, bool) dashboard.CapabilityReport {
 	return dashboard.CapabilityReport{
 		GPUs:     []dashboard.GPU{{Name: "NVIDIA GeForce RTX 4080", VRAMTotalMB: 16376, UUID: "GPU-x"}},
 		Driver:   dashboard.DriverInfo{Version: "580.178.04"},
@@ -174,7 +174,7 @@ func TestServeRefusesWithoutGPU(t *testing.T) {
 	coord := &fakeP16{}
 	srv := httptest.NewServer(coord)
 	defer srv.Close()
-	cpuOnly := func(context.Context, bool) dashboard.CapabilityReport {
+	cpuOnly := func(context.Context, string, bool) dashboard.CapabilityReport {
 		return dashboard.CapabilityReport{
 			Runtimes: dashboard.Runtimes{Podman: dashboard.PodmanInfo{Installed: true, Rootless: true}},
 			Host:     dashboard.HostInfo{RAMTotalMB: 8192},

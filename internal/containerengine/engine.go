@@ -33,7 +33,7 @@ type Engine struct {
 	Output     io.Writer
 	allowlist  *allowlist.Checker
 	run        func(context.Context, ...string) (string, error)
-	gpuRuntime func(context.Context) (capability.CDIStatus, string, error)
+	gpuRuntime func(context.Context, string) (capability.CDIStatus, string, error)
 	vulkanGPUs func(context.Context) ([]capability.VulkanGPU, error)
 }
 
@@ -51,7 +51,7 @@ const modelVolume = "ollama-models"
 // A deadline limits container lifetime via conmon even if the agent exits.
 // Without a deadline the maximum runtime is one hour.
 func (engine *Engine) Launch(ctx context.Context, digest string) (lease.Workload, error) {
-	return engine.launch(ctx, digest, nil, "512m", false)
+	return engine.launch(ctx, digest, nil, "512m", false, "")
 }
 
 // LaunchRequest runs a curated inference workload with its provider-owned
@@ -72,7 +72,7 @@ func (engine *Engine) LaunchRequest(
 		_ = workspace.Remove()
 		return nil, err
 	}
-	return engine.launch(ctx, digest, workspace, "2g", request.RequireGPU)
+	return engine.launch(ctx, digest, workspace, "2g", request.RequireGPU, request.GPUDevice)
 }
 
 func (engine *Engine) launch(
@@ -81,6 +81,7 @@ func (engine *Engine) launch(
 	workspace *jobworkspace.Workspace,
 	memory string,
 	requireGPU bool,
+	gpuDevice string,
 ) (lease.Workload, error) {
 	retainWorkspace := false
 	defer func() {
@@ -102,7 +103,7 @@ func (engine *Engine) launch(
 	defer cancel()
 	userNamespace, isolationFlags := defaultUserNamespace, []string(nil)
 	if requireGPU {
-		userNamespace, isolationFlags, err = engine.gpuFlags(setupCtx)
+		userNamespace, isolationFlags, err = engine.gpuFlags(setupCtx, gpuDevice)
 		if err != nil {
 			return nil, err
 		}

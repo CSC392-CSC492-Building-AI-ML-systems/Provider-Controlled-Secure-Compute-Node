@@ -16,7 +16,7 @@ gpu_flags=()
 processor=cpu
 case ${SMOKE_GPU:-0} in
     0) ;;
-    1) gpu_flags+=(-job-require-gpu); processor=gpu ;;
+    1) gpu_flags+=(-job-require-gpu -job-gpu-device "${SMOKE_GPU_DEVICE:-nvidia.com/gpu=0}"); processor=gpu ;;
     *) echo "SMOKE_GPU must be 0 or 1." >&2; exit 2 ;;
 esac
 if [[ ${SMOKE_VULKAN_USE_PROVIDER_UID:-0} == 1 ]]; then

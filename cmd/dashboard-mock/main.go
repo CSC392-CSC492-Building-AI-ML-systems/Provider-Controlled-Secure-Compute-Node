@@ -33,7 +33,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	caps := capability.NewGPUCollector(false)
+	caps := capability.NewGPUCollector("", false)
 	node := dashboard.NewMockNode()
 	bus := dashboard.NewBus()
 	reg := dashboard.NewRegistry()

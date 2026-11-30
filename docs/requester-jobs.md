@@ -89,10 +89,12 @@ above, start the provider with that same digest.
 ```
 
 The configured image and the model from the verified volume receive all
-prompt jobs. Add `-job-require-gpu` to require full GPU inference via NVIDIA
-CDI or an AMD/Intel Vulkan render node. See the
-[GPU setup instructions](../containers/ollama/README.md#gpu-inference) for
-rootless device access. The example exercises CPU inference.
+prompt jobs. Require GPU inference by selecting one device with
+`-job-require-gpu -job-gpu-device`. For example, use
+`-job-gpu-device nvidia.com/gpu=0` for NVIDIA CDI or
+`-job-gpu-device /dev/dri/renderD128` for AMD or Intel Vulkan. Follow the
+[GPU setup instructions](../containers/ollama/README.md#gpu-inference) to
+configure rootless device access. The command above uses CPU inference.
 
 ```sh
 /tmp/provider-jobs/job-request -prompt 'Explain what a GPU is in one sentence.' \

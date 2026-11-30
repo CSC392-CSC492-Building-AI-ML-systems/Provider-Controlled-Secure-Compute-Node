@@ -168,7 +168,7 @@ func machineSpecsMenu(in *bufio.Reader, cfg *Config) error {
 }
 
 func discoverGPUs(cfg *Config) error {
-	rep, err := capability.NewGPUCollector(false).Capabilities(context.Background())
+	rep, err := capability.NewGPUCollector("", false).Capabilities(context.Background())
 	if err != nil {
 		return err
 	}

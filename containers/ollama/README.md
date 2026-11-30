@@ -227,12 +227,11 @@ next run.
 
 ## GPU inference
 
-The provider can require GPU inference with `-job-require-gpu`. It prefers the
-NVIDIA CDI device `nvidia.com/gpu=all` when discovery confirms it. Otherwise
-it passes one AMD or Intel DRM render node and enables Vulkan in the pinned
-Ollama image. When the NVIDIA toolkit is absent and no Vulkan GPU is found,
-the agent lets Podman try resolving a locally installed NVIDIA CDI spec.
-The image includes the Vulkan runtime and Mesa drivers.
+Use `-job-require-gpu` with `-job-gpu-device` to select one GPU. Use an
+NVIDIA CDI device such as `nvidia.com/gpu=0`, or select the AMD or Intel DRM
+render node, such as `/dev/dri/renderD128`. An AMD or Intel render node enables
+Vulkan in the pinned Ollama image, which includes the runtime and Mesa drivers.
+The agent passes only the selected device to the container.
 
 ### AMD and Intel host setup
 
@@ -246,7 +245,8 @@ The image includes the Vulkan runtime and Mesa drivers.
    account to the device's group (typically `render`) and restart its login
    or systemd user session so the agent inherits that group.
 3. Start the requester listener as described in the
-   [requester guide](../../docs/requester-jobs.md) with `-job-require-gpu`.
+   [requester guide](../../docs/requester-jobs.md) with `-job-require-gpu` and the
+   device argument, for example `-job-gpu-device /dev/dri/renderD128`.
    On hosts that grant the provider access through a per-user device ACL, add
    `-job-vulkan-use-provider-uid`. This opt-in maps the provider UID/GID to
    container UID/GID 65534 for Vulkan jobs. Use a dedicated low-privilege
@@ -345,13 +345,16 @@ verifies the `ollama-models` volume, starts a temporary node agent on loopback,
 and submits a real prompt with `job-request`. It prints the matching accepted
 and completed events after checking for CPU inference, nonempty output, and
 generated tokens from `tinyllama:1.1b`. Set `SMOKE_GPU=1` to require full GPU
-inference and `SMOKE_VULKAN_USE_PROVIDER_UID=1` to test a Vulkan device
+inference. Set `SMOKE_GPU_DEVICE` to the selected device. It defaults to
+`nvidia.com/gpu=0`. Set `SMOKE_VULKAN_USE_PROVIDER_UID=1` to use a DRM node
 accessible through a per-user ACL. The model volume stays available for
 later runs. Run on a test provider because provisioning uses the node agent's
 shared `ollama-models` volume.
 
 ```sh
 containers/ollama/provider-smoke-test.sh 'REGISTRY/REPOSITORY@sha256:DIGEST'
+SMOKE_GPU=1 SMOKE_GPU_DEVICE=/dev/dri/renderD128 SMOKE_VULKAN_USE_PROVIDER_UID=1 \
+  containers/ollama/provider-smoke-test.sh 'REGISTRY/REPOSITORY@sha256:DIGEST'
 ```
 
 For an isolated test without a registry account, the following Bash session

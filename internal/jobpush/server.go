@@ -59,7 +59,7 @@ func (reporter *Reporter) ReportResult(ctx context.Context, result lease.Result)
 
 // Handler submits jobs through the same manager used by provider controls.
 // The Ollama digest and GPU policy are selected by the provider at startup.
-func Handler(manager *lease.Manager, reporter *Reporter, token, ollamaDigest string, requireGPU bool, logger *log.Logger) http.Handler {
+func Handler(manager *lease.Manager, reporter *Reporter, token, ollamaDigest string, requireGPU bool, gpuDevice string, logger *log.Logger) http.Handler {
 	auth := sha256.Sum256([]byte("Bearer " + token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", MediaType)
@@ -119,6 +119,7 @@ func Handler(manager *lease.Manager, reporter *Reporter, token, ollamaDigest str
 			}
 			request.ImageDigest = ollamaDigest
 			request.Inference.RequireGPU = requireGPU
+			request.Inference.GPUDevice = gpuDevice
 		}
 		if request.Seconds == 0 {
 			request.Seconds = DefaultSeconds
