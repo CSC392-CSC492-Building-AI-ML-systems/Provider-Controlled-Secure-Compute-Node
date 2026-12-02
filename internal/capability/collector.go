@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
@@ -19,10 +20,23 @@ type GPUCollector struct {
 	nvidia               *GPUSMICollector
 	vulkanUseProviderUID bool
 	gpuDevice            string
+
+	discoverVulkan func(context.Context) ([]VulkanGPU, error)
+	now            func() time.Time
+	mu             sync.Mutex
+	vulkanAt       time.Time
+	vulkanGPUs     []VulkanGPU
+	vulkanErr      error
 }
+
+// vulkanCacheTTL bounds how often dashboard polling can spawn vulkaninfo.
+// Container launches discover Vulkan GPUs themselves and are never cached.
+const vulkanCacheTTL = 30 * time.Second
 
 func NewGPUCollector(gpuDevice string, vulkanUseProviderUID bool) *GPUCollector {
 	return &GPUCollector{
+		discoverVulkan: DiscoverVulkan,
+		now:            time.Now,
 		nvidia: NewGPUSMICollector(func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, name, args...).CombinedOutput()
 		}, 0),
@@ -41,12 +55,28 @@ func (c *GPUCollector) Capabilities(ctx context.Context) (dashboard.CapabilityRe
 	}
 
 	cdi := NVIDIACDIStatus(report.Runtimes.CDI, c.gpuDevice)
-	vulkanGPUs, vulkanErr := DiscoverVulkan(ctx)
+	vulkanGPUs, vulkanErr := c.cachedVulkan(ctx)
 	if vulkanErr != nil && cdi == CDIUnavailable {
 		report.ProbeErrors = append(report.ProbeErrors, dashboard.ProbeError{Probe: "vulkan", Error: vulkanErr.Error()})
 	}
 	addGPUCapabilities(&report, vulkanGPUs, cdi, c.gpuDevice, c.vulkanUseProviderUID)
 	return report, nil
+}
+
+// cachedVulkan returns a copy because addGPUCapabilities reorders and edits
+// the slice it receives. Results interrupted by cancellation are not cached.
+func (c *GPUCollector) cachedVulkan(ctx context.Context) ([]VulkanGPU, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.vulkanAt.IsZero() && c.now().Sub(c.vulkanAt) < vulkanCacheTTL {
+		return slices.Clone(c.vulkanGPUs), c.vulkanErr
+	}
+	gpus, err := c.discoverVulkan(ctx)
+	if ctx.Err() != nil {
+		return gpus, err
+	}
+	c.vulkanAt, c.vulkanGPUs, c.vulkanErr = c.now(), slices.Clone(gpus), err
+	return gpus, err
 }
 
 // Put devices that satisfy the launch policy first without hiding detected
