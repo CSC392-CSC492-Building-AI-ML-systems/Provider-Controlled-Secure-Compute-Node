@@ -47,6 +47,12 @@ var referencePattern = regexp.MustCompile(`^(localhost|[a-z0-9]+([.-][a-z0-9]+)+
 
 const modelVolume = "ollama-models"
 
+// containerPrefix starts every job container name. The rest is 32 random hex
+// digits, which is how RemoveOrphans tells our containers from the provider's.
+const containerPrefix = "compute-node-"
+
+var containerNamePattern = regexp.MustCompile(`^compute-node-[0-9a-f]{32}$`)
+
 // Launch pulls the approved image, creates an isolated container, then starts it.
 // A deadline limits container lifetime via conmon even if the agent exits.
 // Without a deadline the maximum runtime is one hour.
@@ -124,7 +130,7 @@ func (engine *Engine) launch(
 	}
 	workload := &Workload{
 		engine:    engine,
-		name:      "compute-node-" + hex.EncodeToString(random[:]),
+		name:      containerPrefix + hex.EncodeToString(random[:]),
 		workspace: workspace,
 	}
 	lifetime := time.Hour
@@ -172,6 +178,31 @@ func (engine *Engine) launch(
 	}
 	retainWorkspace = true
 	return workload, nil
+}
+
+// RemoveOrphans force-removes job containers left behind by an agent that
+// exited without cleaning up, running or stopped, and returns their names.
+// Call it only at startup, before any lease is accepted: it cannot tell an
+// orphan from a container this process launched. Other containers, including
+// ones the provider named compute-node-something, are left alone.
+func (engine *Engine) RemoveOrphans(ctx context.Context) ([]string, error) {
+	output, err := engine.run(ctx, "ps", "--all", "--filter", "name=^"+containerPrefix, "--format", "{{.Names}}")
+	if err != nil {
+		return nil, fmt.Errorf("list orphaned containers: %w", err)
+	}
+	var removed []string
+	var errs []error
+	for _, name := range strings.Fields(output) {
+		if !containerNamePattern.MatchString(name) {
+			continue
+		}
+		if _, err := engine.run(ctx, "rm", "--force", "--ignore", "--time=0", "--", name); err != nil {
+			errs = append(errs, fmt.Errorf("remove orphaned container %s: %w", name, err))
+			continue
+		}
+		removed = append(removed, name)
+	}
+	return removed, errors.Join(errs...)
 }
 
 // Workload owns a named container. Exit metadata is retained until Wait or Kill.
