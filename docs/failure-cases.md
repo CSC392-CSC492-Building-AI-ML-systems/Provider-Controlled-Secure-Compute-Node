@@ -103,14 +103,20 @@ See [Provider controls — reclaim](provider-controls.md#reclaim).
    2. deletes the provider's leftover `compute-node-job-*` job directories in
       the temporary directory.
    3. reports the lease in `active-lease.json` as `outcome=failed` with no
-      exit code, which the coordinator mapping sends as `RUNTIME_ERROR`.
+      exit code, through the same reporter the lease manager uses. Today that
+      is the local JSON-line output only: `serve` does not yet send lease
+      results to the coordinator (L3–L7 in [way-forward](way-forward.md)), so
+      recovery inherits that. Once the coordinator reporter is wired in, this
+      report follows it, mapped to `RUNTIME_ERROR`.
    Each step is logged with a `recovery:` prefix, and `gpu-ctl status` shows
    the failed lease as the last result.
 4. If a leftover container cannot be removed, the agent refuses to start and
    says so, since the container may still hold the GPU. Remove it with
    `podman rm --force` and start again. If Podman is not installed, the
-   container check is skipped. A failed report keeps the journal, so the next
-   start reports it again.
+   container check is skipped. If the failed report cannot be delivered, the
+   agent starts but refuses new leases, retrying the report on each offer
+   until it succeeds. The journal keeps the lease, so the next start reports
+   it again if the agent exits first.
 
 Recovery runs only in `-serve` mode, which holds the control socket, so only
 one agent recovers at a time. Do not run the single-offer `node-agent` (stdin)
