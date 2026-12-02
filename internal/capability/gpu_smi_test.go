@@ -19,8 +19,8 @@ func TestParseMetricValueUnavailable(t *testing.T) {
 
 func TestParseMetricValueNumbers(t *testing.T) {
 	for value, want := range map[string]float64{
-		"1432":   1432,
-		"12.5":   12.5,
+		"1432":    1432,
+		"12.5":    12.5,
 		" 41.25 ": 41.25,
 	} {
 		got, err := parseMetricValue(value)
