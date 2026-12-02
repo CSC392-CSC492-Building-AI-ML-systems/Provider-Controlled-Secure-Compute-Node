@@ -79,8 +79,47 @@ func TestRunKeepsJournalWhenReportFails(t *testing.T) {
 	if got := interrupted(t, journal); got != "lease-1" {
 		t.Fatalf("Interrupted() = %q; the next start must retry", got)
 	}
-	if !strings.Contains(logs.String(), "retry") {
+	if !strings.Contains(logs.String(), "refusing new leases") {
 		t.Fatalf("logs = %s", logs.String())
+	}
+}
+
+func TestUndeliveredInterruptedResultIsNotLostToANewLease(t *testing.T) {
+	dir := t.TempDir()
+	if err := NewJournal(dir, &fakeReporter{}).ReportAccepted(context.Background(), "lease-1"); err != nil {
+		t.Fatal(err)
+	}
+	next := &fakeReporter{resultErr: errors.New("coordinator down")}
+	journal := NewJournal(dir, next)
+	ctx := context.Background()
+	if err := Run(ctx, Startup{Journal: journal, Logger: log.New(&bytes.Buffer{}, "", 0)}); err != nil {
+		t.Fatal(err)
+	}
+
+	// While delivery keeps failing, a new lease is refused and the record stays.
+	if err := journal.ReportAccepted(ctx, "lease-2"); err == nil {
+		t.Fatal("accepted a lease while the interrupted result was undelivered")
+	}
+	if got := interrupted(t, journal); got != "lease-1" {
+		t.Fatalf("Interrupted() = %q; the interrupted lease was overwritten", got)
+	}
+	for _, event := range next.events {
+		if strings.HasPrefix(event, "accepted") {
+			t.Fatalf("forwarded %v; lease-2 must not be accepted", next.events)
+		}
+	}
+
+	// Once delivery works, it is retried first and the new lease goes ahead.
+	next.resultErr = nil
+	if err := journal.ReportAccepted(ctx, "lease-2"); err != nil {
+		t.Fatal(err)
+	}
+	if len(next.results) < 1 || next.results[len(next.results)-1].LeaseID != "lease-1" ||
+		next.results[len(next.results)-1].Outcome != lease.OutcomeFailed {
+		t.Fatalf("results = %+v, want lease-1 reported failed", next.results)
+	}
+	if got := interrupted(t, journal); got != "lease-2" {
+		t.Fatalf("Interrupted() = %q, want the new lease", got)
 	}
 }
 
