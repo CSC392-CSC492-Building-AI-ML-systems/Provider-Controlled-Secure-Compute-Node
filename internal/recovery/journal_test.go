@@ -93,7 +93,7 @@ func TestJournalClearsWhenAcceptanceFails(t *testing.T) {
 	}
 }
 
-func TestJournalClearsWhenResultReportFails(t *testing.T) {
+func TestJournalKeepsLeaseWhenResultReportFails(t *testing.T) {
 	next := &fakeReporter{resultErr: errors.New("coordinator down")}
 	journal := NewJournal(t.TempDir(), next)
 	ctx := context.Background()
@@ -103,8 +103,8 @@ func TestJournalClearsWhenResultReportFails(t *testing.T) {
 	if err := journal.ReportResult(ctx, lease.Result{LeaseID: "lease-1", Outcome: lease.OutcomeCompleted}); err == nil {
 		t.Fatal("ReportResult hid the coordinator error")
 	}
-	if got := interrupted(t, journal); got != "" {
-		t.Fatalf("a finished job would be reported as interrupted: %q", got)
+	if got := interrupted(t, journal); got != "lease-1" {
+		t.Fatalf("Interrupted() = %q; failed delivery must remain recoverable", got)
 	}
 }
 

@@ -81,11 +81,17 @@ func (journal *Journal) ReportRejected(ctx context.Context, leaseID string, reas
 	return journal.next.ReportRejected(ctx, leaseID, reason)
 }
 
-// ReportResult forwards the result, then clears the record. The record is
-// cleared even if forwarding fails, because the job did finish and must not
-// be reported as interrupted on the next start.
+// ReportResult forwards the result, then clears the record only after delivery
+// succeeds. If forwarding fails, the record remains available for recovery and
+// new leases are blocked until the result can be delivered.
 func (journal *Journal) ReportResult(ctx context.Context, result lease.Result) error {
-	return errors.Join(journal.next.ReportResult(ctx, result), journal.clear(result.LeaseID))
+	if err := journal.next.ReportResult(ctx, result); err != nil {
+		journal.mu.Lock()
+		journal.pending = result.LeaseID
+		journal.mu.Unlock()
+		return err
+	}
+	return journal.clear(result.LeaseID)
 }
 
 // Interrupted returns the lease that was active when a previous agent exited,
