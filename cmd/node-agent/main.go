@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -27,7 +28,9 @@ import (
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/coordinator"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/jobpush"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/jobworkspace"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/lease"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/recovery"
 )
 
 func main() {
@@ -116,6 +119,16 @@ func main() {
 // discover is the capability discovery serve registers with; tests replace it.
 var discover discoverFunc = discoverCapabilities
 
+// startupSweeps removes job containers and job files left by an agent that
+// exited without cleaning up. Tests replace it so they never touch the
+// host's real containers or job files.
+var startupSweeps = func(engine *containerengine.Engine) recovery.Startup {
+	return recovery.Startup{
+		RemoveContainers: engine.RemoveOrphans,
+		RemoveWorkspaces: func() ([]string, error) { return jobworkspace.RemoveStale("") },
+	}
+}
+
 type serveOptions struct {
 	dashboard dashboardOpts
 	jobPush   jobPushOptions
@@ -170,7 +183,10 @@ func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, wo
 	engine := containerengine.New(checker)
 	engine.VulkanUseProviderUID = opts.jobPush.vulkanUseProviderUID
 	engine.Output = workloadOutput
-	manager := lease.NewManager(checker, engine, reporter)
+	// The journal sits next to the control socket: that directory is private,
+	// and holding the socket means no other agent is using it.
+	journal := recovery.NewJournal(filepath.Dir(socketPath), reporter)
+	manager := lease.NewManager(checker, engine, journal)
 	if heartbeat != nil {
 		manager.SetCoordinatorConnected(false)
 	}
@@ -181,6 +197,12 @@ func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, wo
 		return err
 	}
 	defer listener.Close()
+	// Clean up after a previous agent before anything can accept a lease.
+	startup := startupSweeps(engine)
+	startup.Journal, startup.Logger = journal, logger
+	if err := recovery.Run(ctx, startup); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
