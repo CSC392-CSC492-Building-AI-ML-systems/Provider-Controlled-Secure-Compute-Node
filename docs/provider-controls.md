@@ -182,5 +182,7 @@ The following integration work remains outside this document's implementation:
 - dashboard controls connected to the real lease manager;
 - coordinator requests for drain and reclaim;
 - registration, heartbeat, and durable result reporting;
-- crash recovery and retry of uncertain container cleanup.
+- retry of uncertain container cleanup while the agent runs (cleanup after a
+  crash happens at the next start; see
+  [Failure cases](failure-cases.md#agent-crash--sigterm)).
 

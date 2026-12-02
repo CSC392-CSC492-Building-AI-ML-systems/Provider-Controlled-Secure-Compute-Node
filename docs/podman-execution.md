@@ -124,10 +124,11 @@ Containers have random node-owned names. They are retained until exit status is
 collected, then force-removed. Failed creation/start and cancelled waits also
 attempt removal with an independent ten-second timeout. Cleanup failure keeps
 the manager reserved and preserves the workload handle for retry. Successful
-cleanup releases the node even if result reporting fails; durable report retries,
-crash recovery and image-cache pruning are not implemented here. After an
-unclean agent exit, stopped containers may
-require provider cleanup (`podman ps -a --filter name=compute-node-`).
+cleanup releases the node even if result reporting fails; durable report retries
+and image-cache pruning are not implemented here. After an unclean agent exit,
+`node-agent -serve` removes leftover job containers and job files when it next
+starts and reports the interrupted lease as failed (see
+[Failure cases](failure-cases.md#agent-crash--sigterm)).
 
 The allowlist remains essential: containers share the host kernel. This policy
 supports curated workloads, not arbitrary untrusted code or a VM boundary.
