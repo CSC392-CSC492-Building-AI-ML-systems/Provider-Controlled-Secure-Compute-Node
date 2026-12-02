@@ -65,6 +65,7 @@ func startDashboard(
 		capability.ModelMountProbe{},
 		allowlist.PolicyProbe{Checker: checker},
 		containerengine.PrivilegeDroppingProbe{},
+		containerengine.LANIsolationProbe{},
 		control.IPCProbe{SocketPath: socketPath},
 		leaseStateProbe{Manager: manager},
 	}
