@@ -57,8 +57,17 @@ func (journal *Journal) Path() string { return journal.path }
 
 // ReportAccepted records the lease before forwarding the acceptance. If the
 // lease cannot be recorded it is refused, since a crash would then leave it
-// without a result.
+// without a result. While an interrupted lease's result is still undelivered,
+// delivery is retried first and the new lease is refused if it fails again.
 func (journal *Journal) ReportAccepted(ctx context.Context, leaseID string) error {
+	journal.mu.Lock()
+	pending := journal.pending
+	journal.mu.Unlock()
+	if pending != "" {
+		if err := journal.ReportInterrupted(ctx, pending); err != nil {
+			return fmt.Errorf("refusing new lease until the interrupted lease is reported: %w", err)
+		}
+	}
 	if err := journal.write(record{LeaseID: leaseID, AcceptedAt: journal.now().UTC()}); err != nil {
 		return fmt.Errorf("record accepted lease: %w", err)
 	}
