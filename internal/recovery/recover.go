@@ -29,8 +29,9 @@ type Startup struct {
 // still be using the GPU; the node then refuses to start, as the lease
 // manager stays reserved when a workload cannot be removed. Without Podman
 // installed there can be no containers, so that is only logged. Failures to
-// remove job files or to report the lease are logged; a failed report is
-// retried on the next start.
+// remove job files are logged. If the report fails, the node starts but
+// refuses new leases, retrying the report on each offer, until it succeeds;
+// the journal keeps the lease for the next start in case the agent exits first.
 func Run(ctx context.Context, startup Startup) error {
 	logger := startup.Logger
 	if logger == nil {
@@ -68,7 +69,7 @@ func Run(ctx context.Context, startup Startup) error {
 		return nil
 	}
 	if err := startup.Journal.ReportInterrupted(ctx, leaseID); err != nil {
-		logger.Printf("recovery: %v; will retry on the next start", err)
+		logger.Printf("recovery: %v; refusing new leases until it is reported", err)
 		return nil
 	}
 	logger.Printf("recovery: lease %s was interrupted when the agent last exited; reported it as failed", leaseID)
