@@ -47,8 +47,12 @@ func SelectVulkanGPU(gpus []VulkanGPU, selected, ociRuntime string, useProviderU
 		}
 		accessErr = err
 	}
-	if accessErr == nil && selected != "" {
-		accessErr = fmt.Errorf("no AMD/Intel Vulkan GPU matched %s", selected)
+	if accessErr == nil {
+		if selected != "" {
+			accessErr = fmt.Errorf("no AMD/Intel Vulkan GPU matched %s", selected)
+		} else {
+			accessErr = errors.New("no AMD/Intel Vulkan GPU detected")
+		}
 	}
 	return VulkanGPU{}, false, accessErr
 }
