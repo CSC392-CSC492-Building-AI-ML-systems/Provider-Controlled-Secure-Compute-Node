@@ -105,11 +105,20 @@ func (journal *Journal) Interrupted() (string, error) {
 }
 
 // ReportInterrupted reports a lease from a previous agent as failed with no
-// exit code. The record is kept if the report fails so the next start retries.
+// exit code. If the report fails, the record is kept for the next start and
+// new leases are refused until a retry succeeds.
 func (journal *Journal) ReportInterrupted(ctx context.Context, leaseID string) error {
 	if err := journal.next.ReportResult(ctx, lease.Result{LeaseID: leaseID, Outcome: lease.OutcomeFailed}); err != nil {
+		journal.mu.Lock()
+		journal.pending = leaseID
+		journal.mu.Unlock()
 		return fmt.Errorf("report interrupted lease %s: %w", leaseID, err)
 	}
+	journal.mu.Lock()
+	if journal.pending == leaseID {
+		journal.pending = ""
+	}
+	journal.mu.Unlock()
 	return journal.clear(leaseID)
 }
 
