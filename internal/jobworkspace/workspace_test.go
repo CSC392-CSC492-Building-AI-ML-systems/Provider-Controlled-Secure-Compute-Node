@@ -106,3 +106,61 @@ func mustStat(t *testing.T, path string) os.FileInfo {
 
 func intPointer(value int) *int           { return &value }
 func floatPointer(value float64) *float64 { return &value }
+
+func TestRemoveStaleDeletesLeftoverWorkspaces(t *testing.T) {
+	base := t.TempDir()
+	first, err := New(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.WriteRequest(lease.InferenceRequest{Prompt: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(first.ResponsePath(), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second, err := New(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Things that are not our workspaces must survive the sweep.
+	other := filepath.Join(base, "provider-data")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	notDir := filepath.Join(base, "compute-node-job-file")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	link := filepath.Join(base, "compute-node-job-link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := RemoveStale(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 2 {
+		t.Fatalf("removed = %v, want both workspaces", removed)
+	}
+	for _, path := range []string{first.Root(), second.Root()} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists: %v", path, err)
+		}
+	}
+	for _, path := range []string{other, notDir, link, target} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatalf("%s was removed: %v", path, err)
+		}
+	}
+}
+
+func TestRemoveStaleWithNothingToRemove(t *testing.T) {
+	removed, err := RemoveStale(t.TempDir())
+	if err != nil || len(removed) != 0 {
+		t.Fatalf("RemoveStale = %v, %v", removed, err)
+	}
+}
