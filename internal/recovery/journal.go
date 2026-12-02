@@ -40,6 +40,10 @@ type Journal struct {
 	next lease.Coordinator
 	now  func() time.Time
 	mu   sync.Mutex
+	// pending is an interrupted lease whose failed result has not been
+	// delivered. The journal file still names it, so no new lease may be
+	// accepted until it is delivered, or the record would be overwritten.
+	pending string
 }
 
 // NewJournal keeps its file in dir, which must be private to the provider and
