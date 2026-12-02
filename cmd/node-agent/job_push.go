@@ -66,6 +66,9 @@ func (opts jobPushOptions) validate(serveMode bool) error {
 	if opts.gpuDevice != "" && opts.ollamaDigest == "" {
 		return errors.New("-job-gpu-device requires -job-ollama-digest")
 	}
+	if opts.gpuDevice != "" && !opts.requireGPU {
+		return errors.New("-job-gpu-device requires -job-require-gpu")
+	}
 	if opts.requireGPU && opts.gpuDevice == "" {
 		return errors.New("-job-require-gpu requires -job-gpu-device")
 	}

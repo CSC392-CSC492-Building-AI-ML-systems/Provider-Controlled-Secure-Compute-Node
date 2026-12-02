@@ -52,6 +52,7 @@ func TestJobPushGPUDeviceRequiresCuratedGPUJob(t *testing.T) {
 		opts jobPushOptions
 	}{
 		{name: "device without image", opts: jobPushOptions{addr: "127.0.0.1:8081", gpuDevice: "nvidia.com/gpu=0"}},
+		{name: "device without GPU requirement", opts: jobPushOptions{addr: "127.0.0.1:8081", ollamaDigest: "sha256:" + strings.Repeat("a", 64), gpuDevice: "/dev/dri/renderD129"}},
 		{name: "GPU requirement without device", opts: jobPushOptions{addr: "127.0.0.1:8081", ollamaDigest: "sha256:" + strings.Repeat("a", 64), requireGPU: true}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
