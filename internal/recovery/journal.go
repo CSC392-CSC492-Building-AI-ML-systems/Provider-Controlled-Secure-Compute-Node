@@ -1,0 +1,158 @@
+// Package recovery lets the node agent recover from exiting without cleaning
+// up, for example after a crash, SIGKILL or power loss. While a lease is
+// active its ID is kept in a journal file. On the next start, Run removes the
+// containers and job files the old agent left behind and reports the
+// journaled lease as failed, so the job is never left without a result.
+package recovery
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/lease"
+)
+
+// JournalFile is the journal's name inside the agent's private state directory.
+const JournalFile = "active-lease.json"
+
+const maxJournalBytes = 4 << 10
+
+type record struct {
+	LeaseID    string    `json:"lease_id"`
+	AcceptedAt time.Time `json:"accepted_at"`
+}
+
+var _ lease.Coordinator = (*Journal)(nil)
+
+// Journal is a lease.Coordinator that records the accepted lease on disk
+// until its result has been reported, then forwards every report to Next.
+// A journal left behind means the agent exited while that lease was active.
+type Journal struct {
+	path string
+	next lease.Coordinator
+	now  func() time.Time
+	mu   sync.Mutex
+}
+
+// NewJournal keeps its file in dir, which must be private to the provider and
+// used by only one agent at a time. The control socket's directory is both.
+func NewJournal(dir string, next lease.Coordinator) *Journal {
+	return &Journal{path: filepath.Join(dir, JournalFile), next: next, now: time.Now}
+}
+
+// Path returns the journal file's location.
+func (journal *Journal) Path() string { return journal.path }
+
+// ReportAccepted records the lease before forwarding the acceptance. If the
+// lease cannot be recorded it is refused, since a crash would then leave it
+// without a result.
+func (journal *Journal) ReportAccepted(ctx context.Context, leaseID string) error {
+	if err := journal.write(record{LeaseID: leaseID, AcceptedAt: journal.now().UTC()}); err != nil {
+		return fmt.Errorf("record accepted lease: %w", err)
+	}
+	if err := journal.next.ReportAccepted(ctx, leaseID); err != nil {
+		return errors.Join(err, journal.clear(leaseID))
+	}
+	return nil
+}
+
+func (journal *Journal) ReportRejected(ctx context.Context, leaseID string, reason lease.RejectionReason) error {
+	return journal.next.ReportRejected(ctx, leaseID, reason)
+}
+
+// ReportResult forwards the result, then clears the record. The record is
+// cleared even if forwarding fails, because the job did finish and must not
+// be reported as interrupted on the next start.
+func (journal *Journal) ReportResult(ctx context.Context, result lease.Result) error {
+	return errors.Join(journal.next.ReportResult(ctx, result), journal.clear(result.LeaseID))
+}
+
+// Interrupted returns the lease that was active when a previous agent exited,
+// or "" if there is none. An unreadable journal is removed and reported as an
+// error, since it cannot name a lease.
+func (journal *Journal) Interrupted() (string, error) {
+	journal.mu.Lock()
+	defer journal.mu.Unlock()
+	file, err := os.Open(journal.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("open lease journal: %w", err)
+	}
+	contents, err := io.ReadAll(io.LimitReader(file, maxJournalBytes+1))
+	file.Close()
+	if err != nil {
+		return "", fmt.Errorf("read lease journal: %w", err)
+	}
+	var saved record
+	if len(contents) > maxJournalBytes || json.Unmarshal(contents, &saved) != nil || strings.TrimSpace(saved.LeaseID) == "" {
+		return "", errors.Join(errors.New("lease journal is corrupt; discarding it"), os.Remove(journal.path))
+	}
+	return saved.LeaseID, nil
+}
+
+// ReportInterrupted reports a lease from a previous agent as failed with no
+// exit code. The record is kept if the report fails so the next start retries.
+func (journal *Journal) ReportInterrupted(ctx context.Context, leaseID string) error {
+	if err := journal.next.ReportResult(ctx, lease.Result{LeaseID: leaseID, Outcome: lease.OutcomeFailed}); err != nil {
+		return fmt.Errorf("report interrupted lease %s: %w", leaseID, err)
+	}
+	return journal.clear(leaseID)
+}
+
+// write replaces the journal atomically, so a crash leaves the old record or
+// the new one, never a partial file.
+func (journal *Journal) write(saved record) error {
+	contents, err := json.Marshal(saved)
+	if err != nil {
+		return err
+	}
+	journal.mu.Lock()
+	defer journal.mu.Unlock()
+	temp, err := os.CreateTemp(filepath.Dir(journal.path), JournalFile+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name())
+	_, err = temp.Write(append(contents, '\n'))
+	if err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(temp.Name(), journal.path)
+	}
+	return err
+}
+
+// clear removes the record if it still names leaseID.
+func (journal *Journal) clear(leaseID string) error {
+	journal.mu.Lock()
+	defer journal.mu.Unlock()
+	contents, err := os.ReadFile(journal.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read lease journal: %w", err)
+	}
+	var saved record
+	if json.Unmarshal(contents, &saved) == nil && saved.LeaseID != leaseID {
+		return nil
+	}
+	if err := os.Remove(journal.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("clear lease journal: %w", err)
+	}
+	return nil
+}
