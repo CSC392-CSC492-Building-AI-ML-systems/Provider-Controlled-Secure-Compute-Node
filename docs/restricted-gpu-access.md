@@ -2,9 +2,9 @@
 
 ## Summary
 
-GPU jobs no longer receive every NVIDIA GPU on the provider. A provider must
-select one CDI GPU device, such as `nvidia.com/gpu=0`, and that exact device is
-passed to the job container.
+The provider selects one GPU for requester inference. Podman receives that
+exact device, such as `nvidia.com/gpu=0` for NVIDIA CDI or
+`/dev/dri/renderD128` for AMD and Intel Vulkan.
 
 The broad selector `nvidia.com/gpu=all` is rejected.
 
@@ -20,8 +20,8 @@ node-agent -serve \
   -job-gpu-device nvidia.com/gpu=0
 ```
 
-`-job-gpu-device` accepts a single NVIDIA CDI selector. The value is provider
-policy, not requester input. It is carried internally with the inference
+`-job-gpu-device` accepts one NVIDIA CDI selector or one AMD/Intel DRM render
+node. The provider sets this policy. It is carried internally with the inference
 request and is excluded from the JSON file mounted into the container.
 
 If GPU inference is not required, no GPU device flag is added to the
@@ -29,25 +29,30 @@ container, even if an internal request happens to contain a device value.
 
 ## Validation and isolation
 
-The provider-selected value must match the NVIDIA CDI form
-`nvidia.com/gpu=<device-id>`. Validation rejects:
+Use `nvidia.com/gpu=<device-id>` for CDI or `/dev/dri/renderD<number>`
+for Vulkan. Validation rejects:
 
 - an empty device when GPU inference is required;
 - `nvidia.com/gpu=all`;
 - multiple selectors;
-- non-NVIDIA selectors;
+- unsupported selectors and device paths;
 - whitespace, path traversal, and option-injection characters.
 
 Validation occurs before CDI detection and before any Podman command runs.
-When valid, the container receives exactly:
+An NVIDIA workload receives:
 
 ```text
 --device=nvidia.com/gpu=<selected-device>
 --env=OLLAMA_JOB_REQUIRE_GPU=1
 ```
 
-The existing rootless Podman, image allowlist, and curated workload policies
-remain unchanged.
+A Vulkan workload receives the selected render node and uses the GPU access
+mode documented in [GPU inference](../containers/ollama/README.md#gpu-inference).
+
+For automatic coordinator registration, NVIDIA CDI selectors for a full GPU
+can use its index (including older aliases such as `gpu0`) or GPU UUID.
+For a custom selector or MIG instance, supply the instance's capability values
+using the node agent's manual coordinator flags.
 
 ## Files modified
 

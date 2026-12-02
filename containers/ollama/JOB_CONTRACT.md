@@ -66,7 +66,8 @@ Unknown fields are rejected. In particular, a request cannot choose a model,
 replace the system prompt or template, or pass other Ollama options. The model
 is fixed by the image. GPU selection is provider execution policy; it is not a
 field in this request file. When the provider requires a GPU, it passes the
-NVIDIA CDI device and `OLLAMA_JOB_REQUIRE_GPU=1` when creating the container.
+NVIDIA CDI device or an AMD/Intel Vulkan render node, along with
+`OLLAMA_JOB_REQUIRE_GPU=1`.
 
 ## Response
 
@@ -150,8 +151,8 @@ response is written.
 For an inference lease, the node agent mounts the provisioned model volume
 read-only, mounts the input and output directories, collects the structured
 result, removes the workspace, and applies a 2 GiB memory limit. The node
-enables NVIDIA CDI and sets `OLLAMA_JOB_REQUIRE_GPU=1` when its provider
-policy requires GPU inference.
+selects a GPU and sets `OLLAMA_JOB_REQUIRE_GPU=1` when its provider policy
+requires GPU inference. See [GPU inference](README.md#gpu-inference).
 
 See [Submit a job to a provider node](../../docs/requester-jobs.md) for the
 requester API and test client.

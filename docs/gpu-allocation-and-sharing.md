@@ -6,18 +6,11 @@ rootless Podman runner implementation.
 
 ## Current behavior
 
-GPU-required workloads currently receive the NVIDIA CDI device:
-
-```text
-nvidia.com/gpu=all
-```
-
-The runner also sets `OLLAMA_JOB_REQUIRE_GPU=1`, so the curated inference job
-fails if it cannot actually use a GPU. CPU workloads do not receive a GPU
-device.
-
-This means the current GPU path is appropriate only when the provider is
-willing to expose all CDI-visible GPUs to that workload.
+For GPU-required jobs, the provider selects one NVIDIA CDI device or one
+AMD/Intel DRM render node. The runner only exposes the selected device to the
+container. It sets `OLLAMA_JOB_REQUIRE_GPU=1` so the curated inference job
+fails unless Ollama uses the GPU. See
+[Provider-selected GPU access](restricted-gpu-access.md) for configuration.
 
 ## Future provider-controlled allocation
 
@@ -70,7 +63,7 @@ not by themselves partition GPU VRAM or compute time.
 
 ## Related implementation
 
-The current CDI integration is in
-[`internal/containerengine/engine.go`](../internal/containerengine/engine.go).
+GPU device selection is in
+[`internal/containerengine/gpu.go`](../internal/containerengine/gpu.go).
 The provider capability and CDI detection code is in
 [`internal/capability/runtimes.go`](../internal/capability/runtimes.go).

@@ -11,8 +11,8 @@ order for a first bring-up.
 
 1. Install rootless Podman and cgroup v2 delegation for your service account.
 2. Confirm rootless mode and subordinate UID/GID maps.
-3. (Optional) Install NVIDIA driver tools (`nvidia-smi`) and CDI
-   (`nvidia-ctk`) if you will report GPU capabilities.
+3. (Optional) Set up [GPU discovery and passthrough](../containers/ollama/README.md#gpu-inference)
+   for NVIDIA CDI or AMD/Intel Vulkan.
 
 Details: [Podman execution — host prerequisites](podman-execution.md#host-prerequisites),
 [GPU SMI](gpu-smi.md), [Capability design](design-choices.md).
@@ -143,15 +143,17 @@ fields are rejected, so a typo fails loudly instead of falling back to a default
 | `lost_after` | `15s` | Must be longer than `heartbeat_interval` (H10) |
 | `api_key` | none | Sent as `X-API-Key`; prefer `NODE_API_KEY` |
 
-On startup the agent runs capability discovery (`nvidia-smi`, Podman) and
-registers `gpu_model`, `vram_mb`, `driver_version`, and `runtimes` (R4). It
-refuses leases until registration succeeds, then heartbeats on its own
-goroutine. Heartbeat loss reclaims the current job and blocks new leases
+On startup the agent discovers NVIDIA GPUs with `nvidia-smi`, AMD and Intel
+GPUs with `vulkaninfo`, and the rootless Podman runtime. It selects a GPU with
+a passthrough path and registers `gpu_model`, `vram_mb`, `driver_version`, and
+`runtimes` (R4). It refuses leases until registration succeeds, then
+heartbeats on its own goroutine. Heartbeat loss reclaims the current job and blocks new leases
 until recovery. See [Failure cases](failure-cases.md#lost-heartbeat--coordinator-unreachable).
 
 The agent refuses to start when it cannot register honestly:
 
-- **No GPU** and `cpu_only` unset. The coordinator rejects `vram_mb = 0` (R3).
+- **No usable GPU** and `cpu_only` unset. The coordinator requires a positive
+  memory value (R3).
   With `cpu_only: true` the node registers `gpu_model: "cpu"`,
   `vram_mb: <system RAM>` and `driver_version: "none"`. Use this for a CPU
   demo, and only for jobs that fit in RAM.

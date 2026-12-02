@@ -30,7 +30,7 @@ var Catalog = []ProbeInfo{
 	{"capability_discovery", "Capability Discovery", "Verify NVML parsing, driver version & CUDA memory reporting", "Provider Agent", "capability"},
 	{"lease_heartbeat", "Lease & Heartbeat Manager", "Validate transitions IDLE -> BUSY -> DRAIN -> RECLAIM", "Host Daemon", "heartbeat-lease"},
 	{"policy_gateway", "Security & Policy Gateway", "Validate container allowlist & pinned SHA-256 digest match", "Host Daemon", "container-security"},
-	{"rootless_podman_cdi", "Rootless Podman + CDI", "Verify unprivileged CDI device passthrough (nvidia.com/gpu=all)", "Container Boundary", "capability"},
+	{"rootless_podman_cdi", "Rootless Podman + GPU", "Check prerequisites for NVIDIA CDI or AMD/Intel Vulkan passthrough", "Container Boundary", "capability"},
 	{"privilege_dropping", "Kernel Privilege Dropping", "Enforce --cap-drop=ALL and --security-opt no-new-privileges", "Container Security", "container-security"},
 	{"model_mount", "GGUF Model Storage Mount", "Verify read-only bind mount on /var/cache/models:/models:ro", "Filesystem Isolation", "capability"},
 	{"lan_isolation", "Host LAN Network Isolation", "Block 192.168.0.0/16 & 10.0.0.0/8; permit overlay/loopback only", "Network Policy", "security-hardening"},

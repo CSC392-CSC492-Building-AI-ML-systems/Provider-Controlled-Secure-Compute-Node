@@ -13,6 +13,7 @@ export function StatusCards() {
   const live = metrics.data?.gpus.find((m) => m.uuid === gpu?.uuid)
   const podman = caps.data?.runtimes.podman
   const cdi = caps.data?.runtimes.cdi
+  const nvidiaCDI = cdi?.devices.some((device) => device.startsWith('nvidia.com/gpu=') && device !== 'nvidia.com/gpu=all') ? 'NVIDIA CDI' : 'CDI unverified'
 
   return (
     <section className="cards">
@@ -26,7 +27,7 @@ export function StatusCards() {
         <div className="sub">coordinator: {status.data?.coordinator_status ?? '-'}</div>
       </Card>
 
-      <Card title="VRAM Usage" error={caps.error ?? metrics.error}>
+      <Card title="GPU Memory" error={caps.error ?? (gpu?.render_node ? undefined : metrics.error)}>
         {gpu && live ? (
           <>
             <div className="value">
@@ -37,16 +38,32 @@ export function StatusCards() {
             </div>
             <div className="sub">{gpu.name}</div>
           </>
+        ) : gpu ? (
+          <>
+            <div className="value">{gb(gpu.vram_total_mb)} GB {gpu.memory_shared ? 'shared' : 'total'}</div>
+            <div className="sub">{gpu.name}</div>
+          </>
         ) : (
           <div className="value">{caps.data ? 'no GPU' : '-'}</div>
         )}
       </Card>
 
-      <Card title="CDI Passthrough" error={caps.error}>
-        <div className="value">{cdi ? (cdi.available ? cdi.devices.at(-1) : 'unavailable') : '-'}</div>
-        <div className="sub">
-          driver {caps.data?.driver.version || '-'} | CUDA {caps.data?.driver.cuda_version || '-'}
-        </div>
+      <Card title="GPU Passthrough" error={caps.error}>
+        {gpu?.render_node ? (
+          <>
+            <div className="value">{gpu.passthrough_unavailable ? 'Vulkan unavailable' : 'Vulkan'}</div>
+            <div className="sub">{gpu.render_node} | driver {caps.data?.driver.version || '-'}</div>
+          </>
+        ) : (
+          <>
+            <div className="value">
+              {gpu ? (gpu.passthrough_unavailable ? 'CDI unavailable' : nvidiaCDI) : (caps.data ? 'no GPU' : '-')}
+            </div>
+            <div className="sub">
+              driver {caps.data?.driver.version || '-'} | CUDA {caps.data?.driver.cuda_version || '-'}
+            </div>
+          </>
+        )}
       </Card>
 
       <Card title="Container Sandbox" error={caps.error}>

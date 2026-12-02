@@ -9,7 +9,9 @@ linked guides.
 - [ ] Node agent runs as a normal user (not root / not via sudo).
 - [ ] `podman info` reports rootless `true` for that user.
 - [ ] Subordinate UID/GID ranges exist in `/etc/subuid` and `/etc/subgid`.
-- [ ] Workloads use `--userns=nomap` and UID/GID `65534:65534`.
+- [ ] Workloads use UID/GID `65534:65534` and `--userns=nomap` by default.
+  The provider can explicitly map its UID/GID for
+  [Vulkan device ACLs](../containers/ollama/README.md#amd-and-intel-host-setup).
 
 See [Podman execution](podman-execution.md#host-prerequisites).
 

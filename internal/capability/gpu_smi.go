@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -68,36 +67,16 @@ func (c *GPUSMICollector) Capabilities(ctx context.Context) (dashboard.Capabilit
 		return dashboard.CapabilityReport{}, err
 	}
 
-	runtimes, runtimeErr := DetectRuntimes(ctx)
-	if runtimes.CDI.Devices == nil {
-		runtimes.CDI.Devices = []string{}
+	report := hostCapabilityReport(ctx)
+	report.GPUs = gpus
+	report.Driver = dashboard.DriverInfo{Version: driver, CUDAVersion: cuda}
+	if report.Runtimes.CDI.Devices == nil {
+		report.Runtimes.CDI.Devices = []string{}
 	}
-
-	host, hostErr := DetectHostInfo(os.DirFS("/"))
-
-	probeErrors := []dashboard.ProbeError{}
-	if runtimeErr != nil {
-		probeErrors = append(probeErrors, dashboard.ProbeError{
-			Probe: "runtime_detection",
-			Error: runtimeErr.Error(),
-		})
+	if report.ProbeErrors == nil {
+		report.ProbeErrors = []dashboard.ProbeError{}
 	}
-	if hostErr != nil {
-		probeErrors = append(probeErrors, dashboard.ProbeError{
-			Probe: "host_detection",
-			Error: hostErr.Error(),
-		})
-	}
-
-	return dashboard.CapabilityReport{
-		SchemaVersion: capabilitySchemaVersion,
-		CollectedAt:   time.Now(),
-		GPUs:          gpus,
-		Driver:        dashboard.DriverInfo{Version: driver, CUDAVersion: cuda},
-		Runtimes:      runtimes,
-		Host:          host,
-		ProbeErrors:   probeErrors,
-	}, nil
+	return report, nil
 }
 
 func parseSMIVersions(output string) (driver, cuda string, err error) {

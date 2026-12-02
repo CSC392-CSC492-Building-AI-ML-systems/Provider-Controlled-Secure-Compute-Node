@@ -73,7 +73,7 @@ type InferenceRequest struct {
 	// RequireGPU is provider execution policy and is intentionally not part of
 	// the request file exposed to the container.
 	RequireGPU bool `json:"-"`
-	// GPUDevice is the provider-selected CDI device and is intentionally not
+	// GPUDevice is the provider-selected GPU device and is intentionally not
 	// part of the request file or requester-controlled JSON.
 	GPUDevice string `json:"-"`
 }

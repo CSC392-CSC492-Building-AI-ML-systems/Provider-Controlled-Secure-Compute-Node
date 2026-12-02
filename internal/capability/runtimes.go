@@ -37,6 +37,37 @@ func DetectRuntimes(ctx context.Context) (dashboard.Runtimes, error) {
 	return runtimes, errors.Join(podmanErr, cdiErr)
 }
 
+// CDIStatus records whether NVIDIA CDI discovery confirmed the device name.
+type CDIStatus int
+
+const (
+	CDIUnavailable CDIStatus = iota
+	CDIUnverified
+	CDIAvailable
+)
+
+// NVIDIACDIStatus checks the host device and toolkit output. Without the
+// toolkit, the presence of a spec file does not identify which GPU it exposes.
+func NVIDIACDIStatus(cdi dashboard.CDIInfo, selected string) CDIStatus {
+	if selected != "" && !IsNVIDIACDIDevice(selected) {
+		return CDIUnavailable
+	}
+	for _, device := range cdi.Devices {
+		if IsNVIDIACDIDevice(device) && ValidGPUDevice(device) && (selected == "" || selected == device) {
+			return CDIAvailable
+		}
+	}
+	if cdi.Available && len(cdi.Devices) == 0 {
+		for _, path := range []string{"/dev/nvidiactl", "/dev/dxg"} {
+			info, err := os.Stat(path)
+			if err == nil && info.Mode()&fs.ModeCharDevice != 0 {
+				return CDIUnverified
+			}
+		}
+	}
+	return CDIUnavailable
+}
+
 // detectPodman locates Podman, reads its host information, and reports its runtime details.
 func detectPodman(ctx context.Context) (dashboard.PodmanInfo, error) {
 	// Look for podman program
@@ -54,7 +85,7 @@ func detectPodman(ctx context.Context) (dashboard.PodmanInfo, error) {
 	}
 
 	// Exec to get host info of podman program
-	output, err := exec.CommandContext(ctx, path, "info", "--format", "json").Output()
+	output, err := exec.CommandContext(ctx, path, "--remote=false", "info", "--format", "json").Output()
 	
 	// If any error, return empty podman with resulting error
 	if err != nil {

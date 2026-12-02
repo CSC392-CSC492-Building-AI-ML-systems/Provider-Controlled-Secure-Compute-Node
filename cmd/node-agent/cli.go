@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -143,7 +142,7 @@ func machineSpecsMenu(in *bufio.Reader, cfg *Config) error {
 		fmt.Printf("  Driver version  %s\n", disp(cfg.Driver))
 		fmt.Printf("  Runtimes        %s\n", disp(strings.Join(cfg.Runtimes, ", ")))
 		fmt.Println()
-		fmt.Println("  1) Discover with nvidia-smi")
+		fmt.Println("  1) Discover GPUs")
 		fmt.Println("  2) Configure manually")
 		fmt.Println("  b) Back")
 		fmt.Print("> ")
@@ -155,7 +154,7 @@ func machineSpecsMenu(in *bufio.Reader, cfg *Config) error {
 		case "b", "back", "":
 			return nil
 		case "1":
-			if err := discoverWithNVIDIASMI(cfg); err != nil {
+			if err := discoverGPUs(cfg); err != nil {
 				fmt.Printf("discovery failed: %v\n", err)
 			}
 		case "2":
@@ -168,16 +167,13 @@ func machineSpecsMenu(in *bufio.Reader, cfg *Config) error {
 	}
 }
 
-func discoverWithNVIDIASMI(cfg *Config) error {
-	runner := func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
-	}
-	rep, err := capability.NewGPUSMICollector(runner, 0).Capabilities(context.Background())
+func discoverGPUs(cfg *Config) error {
+	rep, err := capability.NewGPUCollector("", false).Capabilities(context.Background())
 	if err != nil {
 		return err
 	}
 	if len(rep.GPUs) == 0 {
-		return fmt.Errorf("nvidia-smi reported no GPUs")
+		return fmt.Errorf("no NVIDIA, AMD or Intel GPU detected")
 	}
 	// Show the first GPU in the summary.
 	gpu := rep.GPUs[0]
@@ -189,7 +185,7 @@ func discoverWithNVIDIASMI(cfg *Config) error {
 		fmt.Printf(" — using GPU 0 of %d", len(rep.GPUs))
 	}
 	fmt.Println()
-	fmt.Println("Runtimes are not reported by nvidia-smi; set them under Configure manually if needed.")
+	fmt.Println("Set coordinator runtime names under Configure manually if needed.")
 	return nil
 }
 

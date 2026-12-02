@@ -26,9 +26,9 @@ const (
 // CPUGPUModel is the gpu_model a CPU-only node registers with.
 const CPUGPUModel = "cpu"
 
-// ErrNoGPU means capability discovery found no GPU and CPU-only mode is off.
+// ErrNoGPU means capability discovery found no usable GPU and CPU-only mode is off.
 // Project 7b rejects vram_mb = 0 (R3), so the node cannot register.
-var ErrNoGPU = errors.New("no GPU detected; set cpu_only in the node config to register as a CPU-only provider")
+var ErrNoGPU = errors.New("no usable GPU detected; set cpu_only in the node config to register as a CPU-only provider")
 
 // RegistrationOptions are the provider's config choices that shape registration.
 type RegistrationOptions struct {
@@ -42,20 +42,21 @@ type RegistrationOptions struct {
 // BuildRegistration reduces a capability report to the four fields Project 7b
 // accepts (R4): gpu_model, vram_mb, driver_version, and runtimes.
 //
-// Only the first GPU is reported, since the coordinator models one GPU per
+// Only the first usable GPU is reported, since the coordinator models one GPU per
 // provider. With no GPU, it returns ErrNoGPU unless opts.CPUOnly is set, in
 // which case it registers gpu_model "cpu", vram_mb = system RAM, and
 // driver_version "none".
 func BuildRegistration(report dashboard.CapabilityReport, opts RegistrationOptions) (coordinator.Registration, error) {
+	var gpu *dashboard.GPU
+	for i := range report.GPUs {
+		candidate := &report.GPUs[i]
+		if !candidate.PassthroughUnavailable && (gpu == nil || candidate.Index < gpu.Index) {
+			gpu = candidate
+		}
+	}
 	var caps coordinator.Capabilities
 	switch {
-	case len(report.GPUs) > 0:
-		gpu := report.GPUs[0]
-		for _, g := range report.GPUs[1:] {
-			if g.Index < gpu.Index {
-				gpu = g
-			}
-		}
+	case gpu != nil:
 		caps.GPUModel = strings.TrimSpace(gpu.Name)
 		caps.VRAMMB = gpu.VRAMTotalMB
 		caps.DriverVersion = strings.TrimSpace(report.Driver.Version)

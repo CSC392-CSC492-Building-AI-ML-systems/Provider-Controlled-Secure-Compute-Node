@@ -18,6 +18,9 @@ func TestJobPushGPUDeviceValidation(t *testing.T) {
 		valid  bool
 	}{
 		{name: "numeric index", device: "nvidia.com/gpu=0", valid: true},
+		{name: "DRM render node", device: "/dev/dri/renderD128", valid: true},
+		{name: "DRM display node", device: "/dev/dri/card0"},
+		{name: "DRM path traversal", device: "/dev/dri/../renderD128"},
 		{name: "uuid", device: "nvidia.com/gpu=GPU-1234_abcd", valid: true},
 		{name: "mig path is not a GPU CDI selector", device: "nvidia.com/gpu=GPU-1234/gi/0/ci/0"},
 		{name: "all devices", device: "nvidia.com/gpu=all"},

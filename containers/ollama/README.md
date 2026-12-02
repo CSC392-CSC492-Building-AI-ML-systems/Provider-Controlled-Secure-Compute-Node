@@ -15,9 +15,9 @@ software that runs on a provider node.
 | --- | --- |
 | Job runner (`jobrunner/`) | Unit-tested with `go test` against a fake Ollama server |
 | Image build, provisioning, job and serve modes | Verified on Linux with rootless Podman and CPU inference |
-| GPU inference | Pending verification on an NVIDIA provider with the Container Toolkit |
+| GPU inference | Verified on Intel Iris Xe using Vulkan. AMD Vulkan and NVIDIA CDI require hardware verification. |
 | Image distribution | Digest-pinned push and pull verified with a local TLS registry |
-| Node-agent integration | Verified with a requester prompt and structured CPU result through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
+| Node-agent integration | Verified with a requester prompt and structured CPU and Intel GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
 
 The first step on a Linux host with rootless Podman is to run
 [`smoke-test.sh`](#smoke-test) and fix anything it reports. Podman on macOS
@@ -227,13 +227,38 @@ next run.
 
 ## GPU inference
 
-Only NVIDIA GPUs are supported. The Ollama base image already contains the
-CUDA libraries; the host provides the driver and exposes the GPU to rootless
-Podman through the Container Device Interface (CDI). This has to be set up
-and tested on the Linux provider node itself. A Mac cannot pass its GPU to a
-Podman container.
+Use `-job-require-gpu` with `-job-gpu-device` to select one GPU. Use an
+NVIDIA CDI device such as `nvidia.com/gpu=0`, or select the AMD or Intel DRM
+render node, such as `/dev/dri/renderD128`. An AMD or Intel render node enables
+Vulkan in the pinned Ollama image, which includes the runtime and Mesa drivers.
+The agent passes only the selected device to the container.
 
-### Host setup (Ubuntu, once, as an administrator)
+### AMD and Intel host setup
+
+1. Install the Linux GPU driver, Mesa Vulkan drivers, and `vulkan-tools`.
+   On Ubuntu, the userspace packages are `mesa-vulkan-drivers` and
+   `vulkan-tools`. Run `vulkaninfo --summary` as the provider account and
+   check that it lists the physical AMD or Intel GPU.
+2. Give the provider account read/write access to the accelerator's
+   `/dev/dri/renderD*` device. The default rootless path uses the `crun`
+   runtime and retains the provider's supplemental groups. Add the provider
+   account to the device's group (typically `render`) and restart its login
+   or systemd user session so the agent inherits that group.
+3. Start the requester listener as described in the
+   [requester guide](../../docs/requester-jobs.md) with `-job-require-gpu` and the
+   device argument, for example `-job-gpu-device /dev/dri/renderD128`.
+   On hosts that grant the provider access through a per-user device ACL, add
+   `-job-vulkan-use-provider-uid`. This opt-in maps the provider UID/GID to
+   container UID/GID 65534 for Vulkan jobs. Use a dedicated low-privilege
+   provider account when enabling it. Podman's other isolation flags still
+   apply. The dashboard's GPU readiness probe checks the render-node access
+   prerequisites for the configured mode.
+
+The selected GPU must support the Vulkan backend and have enough memory for
+full model offload. Integrated GPUs use shared memory. The capacity reported
+by host Vulkan can exceed the memory available to a job.
+
+### NVIDIA host setup
 
 1. Install the NVIDIA driver and confirm `nvidia-smi` works on the host.
 2. Install the NVIDIA Container Toolkit by following NVIDIA's instructions
@@ -256,7 +281,7 @@ Podman container.
 Podman 4.1 or newer reads `/etc/cdi` automatically. No change to the
 container's capabilities or privileges is needed.
 
-### Run with a GPU
+### Run an image directly with NVIDIA CDI
 
 Pass only the GPU the job is assigned, and set `OLLAMA_JOB_REQUIRE_GPU=1` so
 the job fails with exit code 32 (`gpu_unavailable`) instead of quietly
@@ -273,7 +298,7 @@ podman run --rm \
 Without `OLLAMA_JOB_REQUIRE_GPU`, the job still reports where it ran in the
 `processor` field of `response.json`: `gpu`, `cpu`, `partial` or `unknown`.
 
-To run the smoke test with the GPU:
+To run the NVIDIA image smoke test:
 
 ```sh
 SMOKE_GPU=1 containers/ollama/smoke-test.sh
@@ -284,7 +309,8 @@ SMOKE_GPU=1 containers/ollama/smoke-test.sh
 | Symptom | Likely cause and fix |
 | --- | --- |
 | `unresolvable CDI devices nvidia.com/gpu=0` | The CDI spec is missing or stale. Rerun `nvidia-ctk cdi generate` and check `nvidia-ctk cdi list`. |
-| `processor` is `cpu`, or exit code 32 | Ollama could not use the GPU. Check the container log for its GPU discovery messages, and check that `nvidia-smi` works on the host. |
+| `processor` is `cpu`, or exit code 32 | Check the container logs for GPU discovery and verify access as the provider user. Use `nvidia-smi` for NVIDIA or `vulkaninfo --summary` for AMD and Intel. |
+| Permission denied on a Vulkan render node | Check the provider session's render group and Podman's OCI runtime. For a per-user ACL, use the provider UID flag above. |
 | `processor` is `partial` | The model did not fit in free GPU memory. Check other processes in `nvidia-smi`. |
 | `nvidia-smi` fails on the host after an update | The driver and kernel module versions differ. Reboot, then regenerate the CDI spec. |
 | Permission denied on `/dev/nvidia*` | The device nodes must be readable and writable by all users (mode `0666`), which is the driver's default. |
@@ -318,12 +344,17 @@ from a TLS registry trusted by Podman. It pulls the image, provisions or
 verifies the `ollama-models` volume, starts a temporary node agent on loopback,
 and submits a real prompt with `job-request`. It prints the matching accepted
 and completed events after checking for CPU inference, nonempty output, and
-generated tokens from `tinyllama:1.1b`. The model volume stays available for
+generated tokens from `tinyllama:1.1b`. Set `SMOKE_GPU=1` to require full GPU
+inference. Set `SMOKE_GPU_DEVICE` to the selected device. It defaults to
+`nvidia.com/gpu=0`. Set `SMOKE_VULKAN_USE_PROVIDER_UID=1` to use a DRM node
+accessible through a per-user ACL. The model volume stays available for
 later runs. Run on a test provider because provisioning uses the node agent's
 shared `ollama-models` volume.
 
 ```sh
 containers/ollama/provider-smoke-test.sh 'REGISTRY/REPOSITORY@sha256:DIGEST'
+SMOKE_GPU=1 SMOKE_GPU_DEVICE=/dev/dri/renderD128 SMOKE_VULKAN_USE_PROVIDER_UID=1 \
+  containers/ollama/provider-smoke-test.sh 'REGISTRY/REPOSITORY@sha256:DIGEST'
 ```
 
 For an isolated test without a registry account, the following Bash session

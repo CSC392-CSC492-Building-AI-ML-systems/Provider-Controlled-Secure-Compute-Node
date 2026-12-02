@@ -133,7 +133,7 @@ func serve(ctx context.Context, cfg config.Config, socketPath string, output io.
 	if cfg.Federated() {
 		client := coordinator.NewP16(cfg.CoordinatorURL, cfg.ProviderID, cfg.APIKey)
 		var err error
-		if heartbeat, err = newHeartbeat(ctx, cfg, client, discover, logger); err != nil {
+		if heartbeat, err = newHeartbeat(ctx, cfg, client, discover, opts.jobPush, logger); err != nil {
 			return err
 		}
 		logger.Printf("heartbeating to %s every %s", cfg.CoordinatorURL, time.Duration(cfg.HeartbeatInterval))
@@ -146,6 +146,8 @@ func serve(ctx context.Context, cfg config.Config, socketPath string, output io.
 
 func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, workloadOutput io.Writer, logger *log.Logger, heartbeat *agent.Heartbeat, stopOnRegistrationFailure bool, opts serveOptions) error {
 	dash := opts.dashboard
+	dash.VulkanUseProviderUID = opts.jobPush.vulkanUseProviderUID
+	dash.GPUDevice = opts.jobPush.requiredGPUDevice()
 	if dash.Addr != "" && !isLoopbackAddr(dash.Addr) {
 		return fmt.Errorf("refusing non-loopback dashboard address %q", dash.Addr)
 	}
@@ -166,6 +168,7 @@ func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, wo
 		reporter = pushReporter
 	}
 	engine := containerengine.New(checker)
+	engine.VulkanUseProviderUID = opts.jobPush.vulkanUseProviderUID
 	engine.Output = workloadOutput
 	manager := lease.NewManager(checker, engine, reporter)
 	if heartbeat != nil {
