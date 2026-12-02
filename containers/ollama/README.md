@@ -254,6 +254,10 @@ The agent passes only the selected device to the container.
    apply. The dashboard's GPU readiness probe checks the render-node access
    prerequisites for the configured mode.
 
+   The flag only applies when no better access exists. A render node that is
+   world-accessible, or that grants the provider's supplemental groups under
+   `crun`, keeps using that path and the UID mapping is not applied.
+
 The selected GPU must support the Vulkan backend and have enough memory for
 full model offload. Integrated GPUs use shared memory. The capacity reported
 by host Vulkan can exceed the memory available to a job.
