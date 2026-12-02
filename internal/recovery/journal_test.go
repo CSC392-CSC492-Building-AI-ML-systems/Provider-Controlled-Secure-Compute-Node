@@ -108,6 +108,43 @@ func TestJournalKeepsLeaseWhenResultReportFails(t *testing.T) {
 	}
 }
 
+func TestJournalRetriesFailedResultBeforeAcceptingNewLease(t *testing.T) {
+	next := &fakeReporter{resultErr: errors.New("coordinator down")}
+	journal := NewJournal(t.TempDir(), next)
+	ctx := context.Background()
+
+	if err := journal.ReportAccepted(ctx, "lease-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.ReportResult(ctx, lease.Result{LeaseID: "lease-1", Outcome: lease.OutcomeCompleted}); err == nil {
+		t.Fatal("ReportResult unexpectedly succeeded")
+	}
+
+	if err := journal.ReportAccepted(ctx, "lease-2"); err == nil {
+		t.Fatal("accepted a new lease while the previous result was undelivered")
+	}
+	if got := interrupted(t, journal); got != "lease-1" {
+		t.Fatalf("Interrupted() = %q; want the undelivered lease", got)
+	}
+	for _, event := range next.events {
+		if event == "accepted lease-2" {
+			t.Fatalf("forwarded %v; lease-2 must be blocked", next.events)
+		}
+	}
+
+	next.resultErr = nil
+	if err := journal.ReportAccepted(ctx, "lease-2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := interrupted(t, journal); got != "lease-2" {
+		t.Fatalf("Interrupted() = %q; want the new lease after retry", got)
+	}
+	if len(next.results) < 2 || next.results[1].LeaseID != "lease-1" ||
+		next.results[1].Outcome != lease.OutcomeFailed {
+		t.Fatalf("results = %+v; want a failed retry for lease-1", next.results)
+	}
+}
+
 func TestJournalRefusesLeaseItCannotRecord(t *testing.T) {
 	next := &fakeReporter{}
 	journal := NewJournal(t.TempDir()+"/missing", next)
