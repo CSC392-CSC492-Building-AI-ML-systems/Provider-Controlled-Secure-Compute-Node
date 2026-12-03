@@ -14,8 +14,11 @@
 #   OLLAMA_IMAGE     image to build and test (default localhost/provider-node-ollama:0.3.0)
 #   OLLAMA_VOLUME    model volume (default ollama-models)
 #   SMOKE_PORT       host port for serve mode (default 11435)
-#   SMOKE_GPU=1      pass the NVIDIA GPU through CDI and fail if inference
-#                    does not run entirely on the GPU
+#   SMOKE_GPU=1      pass a GPU and fail if inference does not run entirely
+#                    on it (uses CDI by default)
+#   SMOKE_GPU_MODE   GPU pass-through mode: cdi (default) or nvidia-direct
+#   SMOKE_GPU_INDEX  NVIDIA device index for nvidia-direct mode (default 0)
+#   SMOKE_CGROUPNS   optional cgroup namespace mode: private or host
 #
 # Exits nonzero as soon as any check fails.
 
@@ -61,14 +64,90 @@ restricted=(
     --volume="${volume}:/models:ro,Z"
 )
 
+cgroupns=${SMOKE_CGROUPNS:-}
+if [[ -n $cgroupns ]]; then
+    [[ $cgroupns == private || $cgroupns == host ]] ||
+        fail "SMOKE_CGROUPNS must be private or host"
+    restricted+=(--cgroupns="$cgroupns")
+fi
+
 gpu=${SMOKE_GPU:-0}
 if [[ $gpu == 1 ]]; then
-    gpu_device=${SMOKE_GPU_DEVICE:-nvidia.com/gpu=0}
-    # Confirms Podman can resolve the CDI device before the real tests run.
-    podman --remote=false run --rm --device="$gpu_device" --entrypoint=/bin/true "$image" ||
-        fail "SMOKE_GPU=1 needs the NVIDIA Container Toolkit and CDI specs; see README.md"
+    gpu_mode=${SMOKE_GPU_MODE:-cdi}
+    gpu_args=()
+    case $gpu_mode in
+        cdi)
+            gpu_device=${SMOKE_GPU_DEVICE:-nvidia.com/gpu=0}
+            gpu_args+=(--device="$gpu_device")
+            ;;
+        nvidia-direct)
+            [[ -z ${SMOKE_GPU_DEVICE:-} ]] ||
+                fail "SMOKE_GPU_DEVICE applies to CDI mode; use SMOKE_GPU_INDEX for direct mode"
+            command -v ldconfig >/dev/null || fail "ldconfig is required for NVIDIA direct mode"
+            if ! ldconfig_output=$(ldconfig -p); then
+                fail "ldconfig could not list host NVIDIA libraries"
+            fi
+
+            gpu_index=${SMOKE_GPU_INDEX:-0}
+            [[ $gpu_index =~ ^[0-9]+$ ]] || fail "SMOKE_GPU_INDEX must be a non-negative integer"
+
+            nvidia_devices=(
+                "/dev/nvidia${gpu_index}"
+                /dev/nvidiactl
+                /dev/nvidia-uvm
+                /dev/nvidia-uvm-tools
+                /dev/nvidia-modeset
+            )
+            for device in "${nvidia_devices[@]}"; do
+                [[ -c $device ]] || fail "NVIDIA device node is missing: $device"
+                gpu_args+=(--device="$device")
+            done
+
+            find_host_library() {
+                local library=$1
+                awk -v name="$library" '$1 == name { print $NF; exit }' <<<"$ldconfig_output"
+            }
+
+            cuda_library=$(find_host_library libcuda.so.1)
+            [[ -n $cuda_library && -e $cuda_library ]] ||
+                fail "libcuda.so.1 is missing from the host linker cache"
+            multiarch=$(basename "$(dirname "$cuda_library")")
+            [[ $multiarch == *-linux-gnu ]] ||
+                fail "unsupported NVIDIA library directory: $(dirname "$cuda_library")"
+            container_library_dir="/usr/lib/$multiarch"
+
+            nvidia_libraries=(
+                libcuda.so.1
+                libnvidia-ml.so.1
+                libnvidia-ptxjitcompiler.so.1
+                libnvidia-nvvm.so.4
+                libcudadebugger.so.1
+            )
+            for library in "${nvidia_libraries[@]}"; do
+                host_library=$(find_host_library "$library")
+                if [[ -z $host_library || ! -e $host_library ]]; then
+                    if [[ $library == libcuda.so.1 || $library == libnvidia-ml.so.1 ]]; then
+                        fail "$library is missing from the host linker cache"
+                    fi
+                    continue
+                fi
+                gpu_args+=(--volume="$host_library:$container_library_dir/$library:ro")
+            done
+            gpu_args+=(
+                --env="LD_LIBRARY_PATH=$container_library_dir"
+                --env=NVIDIA_VISIBLE_DEVICES=all
+                --env=NVIDIA_DRIVER_CAPABILITIES=compute,utility
+            )
+            ;;
+        *)
+            fail "SMOKE_GPU_MODE must be cdi or nvidia-direct"
+            ;;
+    esac
+
+    podman --remote=false run --rm "${gpu_args[@]}" --entrypoint=/bin/true "$image" ||
+        fail "GPU device setup failed; see README.md for requirements"
     # OLLAMA_JOB_REQUIRE_GPU makes job mode fail with exit code 32 on CPU fallback.
-    restricted+=(--device="$gpu_device" --env=OLLAMA_JOB_REQUIRE_GPU=1)
+    restricted+=("${gpu_args[@]}" --env=OLLAMA_JOB_REQUIRE_GPU=1)
 fi
 
 if [[ ${SKIP_BUILD:-0} != 1 ]]; then
