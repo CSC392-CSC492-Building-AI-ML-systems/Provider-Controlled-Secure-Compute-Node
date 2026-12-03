@@ -58,6 +58,20 @@ and verification. Changes made without AI do not need an entry.
 | 2026-11-30 | Codex (GPT-6.2 Sol worker and reviewers) | Implemented and independently AI-reviewed AMD and Intel GPU support, device selection, readiness checks, tests and documentation. AI agents tested Intel GPU and CPU inference; physical AMD and NVIDIA validation was unavailable. | `cmd/dashboard-mock/main.go`, `cmd/node-agent/cli.go`, `cmd/node-agent/coordinator.go`, `cmd/node-agent/dashboard.go`, `cmd/node-agent/federation.go`, `cmd/node-agent/federation_test.go`, `cmd/node-agent/job_push.go`, `cmd/node-agent/main.go`, `containers/ollama/JOB_CONTRACT.md`, `containers/ollama/README.md`, `containers/ollama/provider-smoke-test.sh`, `docs/dashboard-api.md`, `docs/gpu-allocation-and-sharing.md`, `docs/podman-execution.md`, `docs/provider-guide.md`, `docs/requester-jobs.md`, `docs/restricted-gpu-access.md`, `docs/security-checklist.md`, `internal/agent/registration.go`, `internal/agent/registration_test.go`, `internal/capability/collector.go`, `internal/capability/collector_test.go`, `internal/capability/gpu_smi.go`, `internal/capability/probes.go`, `internal/capability/probes_test.go`, `internal/capability/runtimes.go`, `internal/capability/vulkan.go`, `internal/capability/vulkan_acl_linux.go`, `internal/capability/vulkan_acl_linux_test.go`, `internal/capability/vulkan_acl_other.go`, `internal/capability/vulkan_test.go`, `internal/containerengine/engine.go`, `internal/containerengine/engine_test.go`, `internal/containerengine/gpu.go`, `internal/containerengine/isolation.go`, `internal/dashboard/probe.go`, `internal/dashboard/types.go`, `web/src/api.ts`, `web/src/panels/StatusCards.tsx` | Guneev Pannu | `~/.codex/sessions/2026/11/26/rollout-2026-11-26T16-21-09-01a219bb-d50a-76d0-b392-9df9e9da21aa.jsonl` |
 | 2026-11-30 | Codex (model not established) | Added agent instructions for documenting AI contributions and updated this log. | `AGENTS.md`, `docs/AI_USAGE.md` | Guneev Pannu | `~/.codex/sessions/2026/11/26/rollout-2026-11-26T16-21-09-01a219bb-d50a-76d0-b392-9df9e9da21aa.jsonl` |
 | 2026-12-03 | Copilot SDK in VS Code | Updated the Ollama README with the verified NVIDIA CDI result and tested Podman/crun compatibility details. Peter ran the smoke test; its output confirmed GPU inference and a passing result. | `containers/ollama/README.md` (GPU status and NVIDIA CDI setup), `docs/AI_USAGE.md` | Peter Nguyen | This Copilot conversation and git diff |
+| 2026-12-03 | Copilot SDK in VS Code | Reviewed and ran the Go, web, local demo, and live requester/dashboard checks; created an Ubuntu-specific testing runbook with prerequisites, commands, expected results, and safety notes. No project source code was changed. | `~/test_instructions_2.md` | Peter Nguyen | This conversation and `~/test_instructions_2.md`; prompt summary below |
+
+### Prompt summary (2026-12-03)
+
+- “I was given testing instructions for orig_proj. How do I go about testing
+  this?” and “How do I holistically run a test on orig_proj? What sequence of
+  commands does a tester need to run to test orig_proj's functionality?”
+- “Go through this test one step at a time. Return to me the results of each
+  step and wait for me to give the go-ahead before moving to the next.”
+- “Write down these testing steps in ~/test_instructions_2.txt. Start with any
+  dependencies we need to download first.”
+- Follow-up prompts asked to assume Ubuntu, convert the runbook to Markdown,
+  use `$USER` in place of a hard-coded login, warn about the shared-host
+  Catatonit failure drill, and mention additional tests in the Ollama README.
 
 ## Not AI-generated
 
