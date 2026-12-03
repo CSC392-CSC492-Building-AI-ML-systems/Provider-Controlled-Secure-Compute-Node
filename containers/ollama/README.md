@@ -17,7 +17,7 @@ software that runs on a provider node.
 | Image build, provisioning, job and serve modes | Verified on Linux with rootless Podman and CPU inference |
 | GPU inference | Verified on Intel Iris Xe using Vulkan and on NVIDIA GeForce RTX 2070 using direct device mounts and CDI with Podman 5.3.0 and crun 1.31. AMD Vulkan requires hardware verification. |
 | Image distribution | Digest-pinned push and pull verified with a local TLS registry |
-| Node-agent integration | Verified with a requester prompt and structured CPU and Intel GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
+| Node-agent integration | Verified with a requester prompt and structured CPU, Intel GPU and NVIDIA CDI GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
 
 The first step on a Linux host with rootless Podman is to run
 [`smoke-test.sh`](#smoke-test) and fix anything it reports. Podman on macOS
@@ -287,6 +287,11 @@ automatically. Compatibility with newer CDI spec fields depends on the Podman
 version: Podman 4.9.3 rejected `additionalGids` in NVIDIA Container Toolkit
 1.20.2's v0.7 spec, while Podman 5.3.0 accepted it. Podman 5.3.0 emits OCI
 spec 1.2.0; crun 1.14.1 did not recognize that version, while crun 1.31 worked.
+If an older crun remains at `/usr/bin/crun`, select the newer one with
+`[engine.runtimes]` and `crun = ["/usr/local/bin/crun"]` in `containers.conf`.
+On Ubuntu 24.04, a Podman installed outside `/usr/bin` also needs an AppArmor
+profile that allows user namespaces; without one, rootless commands can fail
+with `failed to reexec: Permission denied`.
 No change to the container's capabilities or privileges is needed. The
 direct-device smoke-test mode below does not use or modify the CDI
 specification.
