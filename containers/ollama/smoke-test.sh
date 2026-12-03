@@ -56,7 +56,7 @@ trap cleanup EXIT
 # Restrictions matching internal/containerengine, plus what this image needs:
 # the model volume and enough memory for TinyLlama.
 restricted=(
-    --userns=nomap --user=65534:65534
+    --user=65534:65534
     --cap-drop=ALL --security-opt=no-new-privileges
     --read-only --read-only-tmpfs=false
     --tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
