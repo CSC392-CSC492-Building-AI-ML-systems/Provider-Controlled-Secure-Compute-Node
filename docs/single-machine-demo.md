@@ -42,10 +42,12 @@ From the repository root:
 ./scripts/demo-single-machine.sh --help
 ```
 
-The default mode builds `node-agent` and `gpu-ctl`, starts
-`node-agent -serve` with a temporary hello-image allowlist and the live
-dashboard on `127.0.0.1:8080`, exercises status / drain / resume / reclaim
-through both `gpu-ctl` and HTTP, then stops the agent. `--podman` adds the
+The default mode builds `node-agent`, `gpu-ctl` and `job-request`, starts
+`node-agent -serve` with a temporary allowlist, the live dashboard on
+`127.0.0.1:18080` and the requester API on `127.0.0.1:18081`, exercises status /
+drain / resume / reclaim through both `gpu-ctl` and HTTP, submits a requester
+job with an unapproved digest and expects the provider to reject it, then stops
+the agent. `--podman` adds the
 existing rootless hello-container smoke (Linux only).
 
 ## Manual walkthrough (recommended for graders)

@@ -14,9 +14,11 @@ while [[ $# -gt 0 ]]; do
 		cat <<'EOF'
 Usage: ./scripts/demo-single-machine.sh [--podman]
 
-  (default)  Build node-agent and gpu-ctl, start -serve with a loopback
-             dashboard, exercise status / drain / resume / reclaim via
-             gpu-ctl and HTTP, then stop the agent. No GPU required.
+  (default)  Build node-agent, gpu-ctl and job-request, start -serve with a
+             loopback dashboard and requester API, exercise status / drain /
+             resume / reclaim via gpu-ctl and HTTP, submit a job with an
+             unapproved digest and expect rejection, then stop the agent.
+             No GPU required.
 
   --podman   Also run scripts/smoke-podman.sh (Linux, rootless Podman).
 
@@ -64,9 +66,12 @@ printf '%s\n' '{
 export GOCACHE="${GOCACHE:-/tmp/compute-node-go-cache}"
 "$go_tool" build -o "$demo_dir/node-agent" ./cmd/node-agent
 "$go_tool" build -o "$demo_dir/gpu-ctl" ./cmd/gpu-ctl
+"$go_tool" build -o "$demo_dir/job-request" ./cmd/job-request
 
 socket=$demo_dir/control.sock
 dash_addr=127.0.0.1:18080
+job_addr=127.0.0.1:18081
+export NODE_JOB_TOKEN=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 web_dir=$root/web/dist
 if [[ ! -d $web_dir ]]; then
 	web_dir=$demo_dir/missing-web
@@ -78,6 +83,7 @@ fi
 	-allowlist "$demo_dir/allowlist.json" \
 	-socket "$socket" \
 	-dashboard "$dash_addr" \
+	-job-listen "$job_addr" \
 	-web "$web_dir" \
 	>"$demo_dir/agent.log" 2>&1 &
 agent_pid=$!
@@ -129,6 +135,15 @@ case "$reclaim_code" in
 esac
 echo '--- gpu-ctl resume (after drain) ---'
 "$demo_dir/gpu-ctl" -socket "$socket" resume
+
+echo '--- requester job with an unapproved digest (expect rejection) ---'
+if "$demo_dir/job-request" -url "http://${job_addr}" -digest "sha256:$(printf 'f%.0s' {1..64})" >"$demo_dir/rejected.jsonl" 2>&1; then
+	echo 'unexpected: provider accepted an unapproved image' >&2
+	exit 1
+fi
+cat "$demo_dir/rejected.jsonl"
+grep -q '"type":"rejected"' "$demo_dir/rejected.jsonl"
+echo 'requester job rejected by provider policy (ok)'
 
 grep -q '"state"' "$demo_dir/status.json"
 echo "PASS: control + live dashboard on http://${dash_addr} (API). Open that URL if web/dist is built."
