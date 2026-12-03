@@ -14,8 +14,8 @@ software that runs on a provider node.
 | Area | State |
 | --- | --- |
 | Job runner (`jobrunner/`) | Unit-tested with `go test` against a fake Ollama server |
-| Image build, provisioning, job and serve modes | Verified on Linux with rootless Podman and CPU inference |
-| GPU inference | Verified on Intel Iris Xe using Vulkan and on NVIDIA GeForce RTX 2070 using direct device mounts. AMD Vulkan and NVIDIA CDI require hardware verification. |
+| Image build, provisioning, job and serve modes | Verified on Linux with rootless Podman and CPU inference (Ubuntu 24.04, Podman 4.9.3) |
+| GPU inference | Verified on Intel Iris Xe using Vulkan and on NVIDIA GeForce RTX 2070 using direct device mounts. AMD Vulkan requires hardware verification. NVIDIA CDI (`nvidia.com/gpu=0`) is listed by `nvidia-ctk` but did not resolve in Podman 4.9.3 on Ubuntu 24.04. |
 | Image distribution | Digest-pinned push and pull verified with a local TLS registry |
 | Node-agent integration | Verified with a requester prompt and structured CPU and Intel GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
 
