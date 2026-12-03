@@ -18,7 +18,7 @@ prerequisites, see [Podman execution](podman-execution.md).
 | Capability discovery at startup | yes | yes |
 | Register with the federation | — | yes (`-config` / `-coordinator`) |
 | Heartbeat while serving | — | yes |
-| Accept a lease (allowlisted digest) | `gpu-ctl run` or stdin offer | same; remote offer **polling** is still open ([way-forward](way-forward.md)) |
+| Accept a lease (allowlisted digest) | `gpu-ctl run`, stdin offer, or requester push (`-job-listen`) | same; remote offer polling is out of scope for this demo ([way-forward](way-forward.md)) |
 | Execute in rootless Podman | yes (Linux) | yes (Linux) |
 | Report completion (local JSON / result) | yes | local path today; remote `LeaseReporter` wiring for polled leases is next |
 | Drain / resume / reclaim | `gpu-ctl` or dashboard | same (local enforcement) |
@@ -127,10 +127,10 @@ When a coordinator is up (example URL `http://127.0.0.1:8000`):
 4. Confirm registration succeeds in the agent log and that `gpu-ctl status`
    shows a coordinator status. Heartbeats continue while the process runs.
 
-Coordinator **offer polling** is not on `main` yet; for the graded demo, show
-leases via `gpu-ctl run` or a stdin offer after registration, and point
-reviewers at [way-forward.md](way-forward.md) for the remaining poll/report
-work.
+Coordinator **offer polling** is out of scope for this demo. Registration is
+optional and does not change how jobs run. For the job path, use requester
+push ([requester guide](requester-jobs.md)) or `gpu-ctl run`, and see
+[way-forward.md](way-forward.md) for the remaining poll and report work.
 
 ### E. Optional: curated Ollama inference image
 
