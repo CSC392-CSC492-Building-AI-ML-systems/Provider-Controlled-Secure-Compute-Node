@@ -1,4 +1,4 @@
-# orig_proj Test Runbook
+# Project Test Runbook
 
 ## Dependencies to Install or Download First (Ubuntu)
 
@@ -45,10 +45,6 @@ nvm install 20
 nvm use 20
 ```
 
-For the x86_64 Node 20.20.2 installation used on this PC, add its `bin`
-directory to `PATH` as shown below. If you install another version or
-architecture, adjust the path accordingly.
-
 Optional GPU inference test:
 
 - A configured NVIDIA GPU and NVIDIA CDI device access.
@@ -64,18 +60,25 @@ rootless Podman are available. Node is installed at:
 
 ## Get the Intended Project Revision onto the PC
 
-The Ubuntu test PC has no Git. From the Mac, sync the exact checkout to test.
-If testing `main`, first check that the Mac checkout is clean before switching
-or pulling; do not discard any local changes accidentally.
+The Ubuntu test PC has no Git. Form your local machine, pull the repo and zip it up to scp it into the lab machine.
+Once ssh'd into the lab machine, unzip and cd into the repo there.
 
+On the your local machine:
 ```bash
-cd /path/to/orig_proj
-git status --short
-git checkout main && git pull
-rsync -az --exclude .git --exclude node_modules --exclude 'web/dist' \
-  ./ "$USER"@dh3037pc03.utm.utoronto.ca:verify/
-ssh "$USER"@dh3037pc03.utm.utoronto.ca
+git clone https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node [repo name]
+# Zip up [repo name] for scp
+scp [zip file] [user]@dh3037pc03.utm.utoronto.ca:~
 ```
+
+On the lab machine after ssh-ing:
+```bash
+unzip [zip file]
+cd [repo]
+```
+
+For the x86_64 Node 20.20.2 installation used on this PC, add its `bin`
+directory to `PATH`. If you install another version or
+architecture, adjust the path accordingly.
 
 On the PC, from the project root (adjust if you used a different target):
 
@@ -126,8 +129,8 @@ prints `Hello Podman World` and an outcome of `completed`, then prints `PASS`.
 
 ## Step 3: Live Requester and Dashboard Walkthrough
 
-Use three terminals. Keep the generated job token private. Terminals A and C
-must be on the PC and use the same token.
+To test the node-agent, use three terminals. Keep the generated job token private. Terminals A and C
+must be on the PC and use the same token. This is an example of running using an example image quay.io/podman/hello. For arbitrary job tests, see the [Ollama README](containers/ollama/README.md). It runs through how to upload an image and to get it into the allowlist.
 
 ### Terminal A: Start the provider
 
@@ -139,50 +142,92 @@ go build -o /tmp/provider-jobs/ ./cmd/node-agent ./cmd/job-request ./cmd/gpu-ctl
 podman pull quay.io/podman/hello:latest
 reference=$(podman image inspect quay.io/podman/hello:latest --format '{{index .RepoDigests 0}}')
 digest=${reference##*@}
-printf '{"images":[{"digest":"%s","image":"quay.io/podman/hello"}]}\n' "$digest" > /tmp/hello-allowlist.json
+printf '{"images":[{"digest":"%s","image":"quay.io/podman/hello"}]}\n' "$digest" > /tmp/job-allowlist.json
 umask 077
 openssl rand -hex 32 > /tmp/provider-jobs/job-token
 export NODE_JOB_TOKEN="$(cat /tmp/provider-jobs/job-token)"
-/tmp/provider-jobs/node-agent -serve -allowlist /tmp/hello-allowlist.json \
+/tmp/provider-jobs/node-agent -serve -allowlist /tmp/job-allowlist.json \
   -dashboard 127.0.0.1:8080 -web web/dist -job-listen 127.0.0.1:8081
 ```
 
 Leave Terminal A running.
 
-### Terminal B: Tunnel the dashboard from the Mac
+### Terminal B: Tunnel the dashboard from the local machine
 
 ```bash
 ssh -N -L 8080:127.0.0.1:8080 "$USER"@dh3037pc03.utm.utoronto.ca
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in the Mac browser.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in the browser.
 
 ### Terminal C: Submit jobs and exercise controls
 
-Run on the PC from the project root:
+Run each check below in order in the same Terminal C on the PC, from the
+project root. The first commands set the token and digest used by later checks:
 
 ```bash
 export NODE_JOB_TOKEN="$(cat /tmp/provider-jobs/job-token)"
 reference=$(podman image inspect quay.io/podman/hello:latest --format '{{index .RepoDigests 0}}')
 digest=${reference##*@}
+```
+
+#### Check node state and approved image
+
+```bash
 /tmp/provider-jobs/gpu-ctl status
 /tmp/provider-jobs/gpu-ctl images
+```
+
+Confirm the node is idle and `quay.io/podman/hello` appears in the approved
+image list.
+
+#### Submit an approved image
+
+```bash
 /tmp/provider-jobs/job-request -url http://127.0.0.1:8081 -digest "$digest" -seconds 60
+```
+
+Expect an `accepted` event followed by a `completed` result.
+
+#### Confirm an unapproved digest is rejected
+
+```bash
 /tmp/provider-jobs/job-request -url http://127.0.0.1:8081 \
   -digest "sha256:$(printf 'f%.0s' {1..64})"
+```
+
+Expect a rejection with reason `digest_not_allowed`. The requester exits
+nonzero for a rejected job; that is expected for this check.
+
+#### Confirm drain refuses new jobs, then resume
+
+```bash
 /tmp/provider-jobs/gpu-ctl drain
 /tmp/provider-jobs/job-request -url http://127.0.0.1:8081 -digest "$digest" -seconds 60
 /tmp/provider-jobs/gpu-ctl resume
+```
+
+Expect the job submitted during drain to be rejected with reason `draining`.
+Resume should return the node to idle and allow new jobs.
+
+#### Confirm reclaim while idle
+
+```bash
 /tmp/provider-jobs/gpu-ctl reclaim
+```
+
+Expect a message that there is no active workload to reclaim.
+
+#### Check dashboard status and probes
+
+```bash
 curl -s http://127.0.0.1:8080/api/status
 curl -s -X POST http://127.0.0.1:8080/api/probes/run
 ```
 
-**Expected:** the first job is accepted and completed; the invalid digest is
-rejected with `digest_not_allowed`; a job submitted during drain is rejected;
-resume restores acceptance; reclaim while idle reports no active workload. The
-probe matrix should show eight passes and a warning for `overlay_network` when
-Tailscale is not installed. The dashboard should show the node status.
+The probe matrix should show eight passes and a warning for `overlay_network`
+if Tailscale is not installed. The dashboard in the browser should show the
+node status.
 
 When finished, stop `node-agent` with Ctrl-C in Terminal A, stop the SSH tunnel
 with Ctrl-C in Terminal B, then remove the temporary token:
@@ -203,7 +248,7 @@ SMOKE_GPU=1 containers/ollama/provider-smoke-test.sh \
   'REGISTRY/REPOSITORY@sha256:DIGEST'
 ```
 
-See [the Ollama README](./orig_proj/containers/ollama/README.md#provider-smoke-test)
+See [the Ollama README](containers/ollama/README.md#provider-smoke-test)
 for the local TLS registry workflow to build and publish a temporary test
 image.
 
@@ -212,7 +257,7 @@ Do not count GPU capability discovery or the Podman hello smoke as a completed
 GPU inference test; they are different checks.
 
 For additional Ollama-specific tests, see the
-[Ollama README](./orig_proj/containers/ollama/README.md). It documents the
+[Ollama README](containers/ollama/README.md). It documents the
 image smoke test (including NVIDIA CDI and direct-device modes), model and
 inference checks, and provider smoke tests.
 
