@@ -10,14 +10,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
 )
-
-const modelCachePath = "var/cache/models"
 
 // CapabilityReportCollector collects the capability report used by the
 // capability-discovery probe.
@@ -134,38 +130,4 @@ func (p RootlessPodmanCDIProbe) Run(ctx context.Context) dashboard.ProbeResult {
 		return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: err.Error()}
 	}
 	return dashboard.ProbeResult{Status: dashboard.ProbeFail, Message: "no NVIDIA CDI device or AMD/Intel Vulkan render node found"}
-}
-
-// ModelMountProbe passes when /var/cache/models exists as a readable directory.
-// Its filesystem can be replaced to test the check without using the host.
-type ModelMountProbe struct {
-	FS fs.FS
-}
-
-// ID returns the stable identifier for the model-mount probe.
-func (ModelMountProbe) ID() string { return "model_mount" }
-
-// Run checks that the model cache path exists and can be read as a directory.
-func (p ModelMountProbe) Run(context.Context) dashboard.ProbeResult {
-	fsys := p.FS
-	if fsys == nil {
-		fsys = os.DirFS("/")
-	}
-	_, err := fs.ReadDir(fsys, modelCachePath)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return dashboard.ProbeResult{
-				Status:  dashboard.ProbeFail,
-				Message: "/var/cache/models does not exist",
-			}
-		}
-		return dashboard.ProbeResult{
-			Status:  dashboard.ProbeFail,
-			Message: fmt.Sprintf("/var/cache/models is not readable: %v", err),
-		}
-	}
-	return dashboard.ProbeResult{
-		Status:  dashboard.ProbePass,
-		Message: "/var/cache/models exists and is readable",
-	}
 }
