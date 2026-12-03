@@ -15,7 +15,7 @@ software that runs on a provider node.
 | --- | --- |
 | Job runner (`jobrunner/`) | Unit-tested with `go test` against a fake Ollama server |
 | Image build, provisioning, job and serve modes | Verified on Linux with rootless Podman and CPU inference |
-| GPU inference | Verified on Intel Iris Xe using Vulkan and on NVIDIA GeForce RTX 2070 using direct device mounts. AMD Vulkan and NVIDIA CDI require hardware verification. |
+| GPU inference | Verified on Intel Iris Xe using Vulkan and on NVIDIA GeForce RTX 2070 using direct device mounts and CDI with Podman 5.3.0 and crun 1.31. AMD Vulkan requires hardware verification. |
 | Image distribution | Digest-pinned push and pull verified with a local TLS registry |
 | Node-agent integration | Verified with a requester prompt and structured CPU and Intel GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
 
@@ -282,9 +282,14 @@ by host Vulkan can exceed the memory available to a job.
    The list should include `nvidia.com/gpu=0` and `nvidia.com/gpu=all`.
    Regenerate the file after every driver upgrade.
 
-Podman 4.1 or newer reads `/etc/cdi` automatically. No change to the
-container's capabilities or privileges is needed. The direct-device smoke-test
-mode below does not use or modify the CDI specification.
+Podman supports CDI starting with version 4.1 and reads `/etc/cdi`
+automatically. Compatibility with newer CDI spec fields depends on the Podman
+version: Podman 4.9.3 rejected `additionalGids` in NVIDIA Container Toolkit
+1.20.2's v0.7 spec, while Podman 5.3.0 accepted it. Podman 5.3.0 emits OCI
+spec 1.2.0; crun 1.14.1 did not recognize that version, while crun 1.31 worked.
+No change to the container's capabilities or privileges is needed. The
+direct-device smoke-test mode below does not use or modify the CDI
+specification.
 
 ### Run an image directly with NVIDIA CDI
 
