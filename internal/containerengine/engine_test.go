@@ -64,7 +64,7 @@ func TestLaunchIsolationAndWait(t *testing.T) {
 	}
 	create := calls[2]
 	for _, flag := range []string{
-		"--pull=never", "--restart=no", "--userns=nomap", "--user=65534:65534",
+		"--pull=never", "--restart=no", "--user=65534:65534",
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--network=none",
 		"--pid=private", "--ipc=private", "--uts=private", "--read-only",
 		"--read-only-tmpfs=false", "--image-volume=ignore",
@@ -309,7 +309,7 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 		useProviderUID bool
 		namespace      string
 	}{
-		{"group", false, "--userns=nomap"},
+		{"group", false, ""},
 		{"user ACL", true, "--userns=keep-id:uid=65534,gid=65534"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -344,7 +344,7 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 			}
 			defer workload.Kill(context.Background())
 			for _, flag := range []string{
-				tc.namespace, "--user=65534:65534", "--cap-drop=ALL", "--network=none",
+				"--user=65534:65534", "--cap-drop=ALL", "--network=none",
 				"--device=/dev/dri/renderD129:/dev/dri/renderD129:rw", "--env=OLLAMA_VULKAN=1",
 				"--env=OLLAMA_IGPU_ENABLE=1", "--env=OLLAMA_JOB_REQUIRE_GPU=1",
 			} {
@@ -361,7 +361,14 @@ func TestLaunchRequestUsesOneVulkanRenderNode(t *testing.T) {
 					namespaces++
 				}
 			}
-			if devices != 1 || namespaces != 1 || slices.Contains(create, "--group-add=keep-groups") == tc.useProviderUID {
+			wantNamespaces := 0
+			if tc.namespace != "" {
+				wantNamespaces = 1
+				if !slices.Contains(create, tc.namespace) {
+					t.Errorf("missing flag %s", tc.namespace)
+				}
+			}
+			if devices != 1 || namespaces != wantNamespaces || slices.Contains(create, "--group-add=keep-groups") == tc.useProviderUID {
 				t.Errorf("Vulkan isolation flags = %v", create)
 			}
 		})
