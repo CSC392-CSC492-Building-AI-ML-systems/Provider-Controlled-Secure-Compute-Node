@@ -2,7 +2,7 @@
 
 ## Dependencies to Install or Download First (Ubuntu)
 
-Run package installation on Ubuntu as a regular user with `sudo` access:
+Have a machine administrator install the system packages once:
 
 ```bash
 sudo apt update
@@ -37,7 +37,8 @@ distribution or use nvm; nvm is optional, not a project dependency. Do not
 assume Ubuntu's default `golang-go`, `nodejs`, and `npm` packages meet these
 version requirements.
 
-If using nvm in a new shell, load it and select Node 20:
+If you install Node with nvm on another machine, load it in each new shell and
+select Node 20:
 
 ```bash
 source ~/.nvm/nvm.sh
@@ -55,8 +56,9 @@ Tailscale is optional; without it, the dashboard's `overlay_network` probe
 warns that the Tailscale CLI is not installed.
 
 On the current Ubuntu 24.04 test PC, Go 1.27.3, Node 20.20.2/npm 10.8.2, and
-rootless Podman are available. Node is installed at:
-`$HOME/.local/lib/node-v20.20.2-linux-x64/bin`.
+rootless Podman are available. Node is installed system-wide under
+`/opt/node-v20.20.2` and exposed through `/usr/local/bin`; the TA does not need
+sudo or a user-specific Node PATH setting for the test commands.
 
 ## Get the Intended Project Revision onto the PC
 
@@ -76,14 +78,15 @@ unzip [zip file]
 cd [repo]
 ```
 
-For the x86_64 Node 20.20.2 installation used on this PC, add its `bin`
-directory to `PATH`. If you install another version or
-architecture, adjust the path accordingly.
+Node 20.20.2 is installed system-wide on this PC and exposed through
+`/usr/local/bin`; no user-specific Node PATH setup is required. If using a
+different machine, make sure Node.js 20 and npm are available to the test
+account.
 
 On the PC, from the project root (adjust if you used a different target):
 
 ```bash
-export PATH="/usr/local/go/bin:$HOME/.local/lib/node-v20.20.2-linux-x64/bin:$PATH"
+export PATH="/usr/local/go/bin:$PATH"
 export GOCACHE="$HOME/.cache/compute-node-go-cache"
 mkdir -p "$GOCACHE"
 cd ~/verify
@@ -137,21 +140,18 @@ must be on the PC and use the same token. This is an example of running using an
 Run from the project root:
 
 ```bash
-mkdir -p "$HOME/provider-jobs"
-go build -o "$HOME/provider-jobs/" ./cmd/node-agent ./cmd/job-request ./cmd/gpu-ctl
+mkdir -p /tmp/provider-jobs
+go build -o /tmp/provider-jobs/ ./cmd/node-agent ./cmd/job-request ./cmd/gpu-ctl
 podman pull quay.io/podman/hello:latest
 reference=$(podman image inspect quay.io/podman/hello:latest --format '{{index .RepoDigests 0}}')
 digest=${reference##*@}
-printf '{"images":[{"digest":"%s","image":"quay.io/podman/hello"}]}\n' "$digest" > "$HOME/provider-jobs/job-allowlist.json"
+printf '{"images":[{"digest":"%s","image":"quay.io/podman/hello"}]}\n' "$digest" > /tmp/job-allowlist.json
 umask 077
-openssl rand -hex 32 > "$HOME/provider-jobs/job-token"
-export NODE_JOB_TOKEN="$(cat "$HOME/provider-jobs/job-token")"
-"$HOME/provider-jobs/node-agent" -serve -allowlist "$HOME/provider-jobs/job-allowlist.json" \
+openssl rand -hex 32 > /tmp/provider-jobs/job-token
+export NODE_JOB_TOKEN="$(cat /tmp/provider-jobs/job-token)"
+/tmp/provider-jobs/node-agent -serve -allowlist /tmp/job-allowlist.json \
   -dashboard 127.0.0.1:8080 -web web/dist -job-listen 127.0.0.1:8081
 ```
-
-Ports 8080 and 8081 must be free. If Terminal A fails to start, check for an
-existing `node-agent` with `pgrep -u "$USER" -af node-agent` and stop it first.
 
 Leave Terminal A running.
 
@@ -169,7 +169,7 @@ Run each check below in order in the same Terminal C on the PC, from the
 project root. The first commands set the token and digest used by later checks:
 
 ```bash
-export NODE_JOB_TOKEN="$(cat "$HOME/provider-jobs/job-token")"
+export NODE_JOB_TOKEN="$(cat /tmp/provider-jobs/job-token)"
 reference=$(podman image inspect quay.io/podman/hello:latest --format '{{index .RepoDigests 0}}')
 digest=${reference##*@}
 ```
@@ -177,8 +177,8 @@ digest=${reference##*@}
 #### Check node state and approved image
 
 ```bash
-$HOME/provider-jobs/gpu-ctl status
-$HOME/provider-jobs/gpu-ctl images
+/tmp/provider-jobs/gpu-ctl status
+/tmp/provider-jobs/gpu-ctl images
 ```
 
 Confirm the node is idle and `quay.io/podman/hello` appears in the approved
@@ -187,7 +187,7 @@ image list.
 #### Submit an approved image
 
 ```bash
-$HOME/provider-jobs/job-request -url http://127.0.0.1:8081 -digest "$digest" -seconds 60
+/tmp/provider-jobs/job-request -url http://127.0.0.1:8081 -digest "$digest" -seconds 60
 ```
 
 Expect an `accepted` event followed by a `completed` result.
@@ -195,7 +195,7 @@ Expect an `accepted` event followed by a `completed` result.
 #### Confirm an unapproved digest is rejected
 
 ```bash
-$HOME/provider-jobs/job-request -url http://127.0.0.1:8081 \
+/tmp/provider-jobs/job-request -url http://127.0.0.1:8081 \
   -digest "sha256:$(printf 'f%.0s' {1..64})"
 ```
 
@@ -205,9 +205,9 @@ nonzero for a rejected job; that is expected for this check.
 #### Confirm drain refuses new jobs, then resume
 
 ```bash
-$HOME/provider-jobs/gpu-ctl drain
-$HOME/provider-jobs/job-request -url http://127.0.0.1:8081 -digest "$digest" -seconds 60
-$HOME/provider-jobs/gpu-ctl resume
+/tmp/provider-jobs/gpu-ctl drain
+/tmp/provider-jobs/job-request -url http://127.0.0.1:8081 -digest "$digest" -seconds 60
+/tmp/provider-jobs/gpu-ctl resume
 ```
 
 Expect the job submitted during drain to be rejected with reason `draining`.
@@ -216,7 +216,7 @@ Resume should return the node to idle and allow new jobs.
 #### Confirm reclaim while idle
 
 ```bash
-$HOME/provider-jobs/gpu-ctl reclaim
+/tmp/provider-jobs/gpu-ctl reclaim
 ```
 
 Expect a message that there is no active workload to reclaim.
@@ -236,22 +236,20 @@ When finished, stop `node-agent` with Ctrl-C in Terminal A, stop the SSH tunnel
 with Ctrl-C in Terminal B, then remove the temporary token:
 
 ```bash
-rm -f $HOME/provider-jobs/job-token
+rm -f /tmp/provider-jobs/job-token
 ```
 
 ## Step 4: Optional GPU Inference
 
 This is a separate, resource-intensive test. It needs a digest-pinned Ollama
-image in a TLS-trusted registry and a configured GPU. The helper builds the image,
-serves it from a temporary TLS registry on loopback, and runs the GPU test
-against that digest:
+image in a TLS-trusted registry and a configured GPU. The home-only
+`provider-smoke-run.sh` helper mentioned in the original instructions may not
+be present. The repository equivalent is:
 
 ```bash
-containers/ollama/gpu-smoke-test.sh
+SMOKE_GPU=1 containers/ollama/provider-smoke-test.sh \
+  'REGISTRY/REPOSITORY@sha256:DIGEST'
 ```
-
-To test an image from your own registry instead, run
-`SMOKE_GPU=1 containers/ollama/provider-smoke-test.sh 'REGISTRY/REPOSITORY@sha256:DIGEST'`.
 
 See [the Ollama README](containers/ollama/README.md#provider-smoke-test)
 for the local TLS registry workflow to build and publish a temporary test
