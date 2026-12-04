@@ -40,17 +40,19 @@ consolidated.
 
 ### Guneev Pannu
 
-- Implemented major parts of the node's runtime path: rootless Podman workload
-  execution, container isolation and cleanup, lease supervision, and the
-  single-offer and interactive node-agent workflows.
-- Developed coordinator and heartbeat functionality, including heartbeat
+- With Cursor and Codex assistance, contributed major parts of the node's
+  runtime path: rootless Podman workload execution, container isolation and
+  cleanup, lease supervision, and the single-offer and interactive node-agent
+  workflows.
+- Developed the coordinator client and heartbeat loop, including heartbeat
   result handling and behavior when the coordinator is unavailable.
 - Built and improved provider inference and requester submission flows,
-  including authenticated job submission, Ollama setup and readiness checks,
-  provider drain/reclaim behavior, and lease-expiry reporting.
+  including bearer-authenticated job submission, TLS for non-loopback listeners,
+  streamed decisions and results, Ollama model verification and readiness,
+  persistent drain/reclaim behavior, and lease-expiry reporting.
 - Expanded GPU support and readiness reporting, including NVIDIA CDI
-  compatibility, render-device access checks, and AMD/Intel Vulkan discovery
-  and inference paths.
+  compatibility, provider-selected device and render-node access checks,
+  and AMD/Intel Vulkan discovery and inference paths.
 - Added or updated tests and operational documentation for Podman execution,
   GPU handling, requester jobs, and provider setup.
 - Personally verified the rootless Podman hello workload completed successfully.
