@@ -53,6 +53,12 @@ consolidated.
   and inference paths.
 - Added or updated tests and operational documentation for Podman execution,
   GPU handling, requester jobs, and provider setup.
+- Personally verified the rootless Podman hello workload completed successfully.
+  Requested AI review of PR #40's recovery changes; the review identified
+  reporting and pending-result risks that were addressed in the PR.
+- Used Cursor and Codex for implementation, documentation, tests, and reviews
+  across this work. Codex agents also tested CPU and Intel GPU inference; the
+  [AI usage log](docs/AI_USAGE.md) records their roles and verification details.
 
 ### Jayant Saini
 
