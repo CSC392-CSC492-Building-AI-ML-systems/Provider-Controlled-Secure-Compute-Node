@@ -741,6 +741,50 @@ func TestReceiveOfferPreservesLaunchAndReportingErrors(t *testing.T) {
 	}
 }
 
+type leaseObservingCoordinator struct {
+	stubCoordinator
+	manager        *Manager
+	stateAtReport  State
+	activeAtReport bool
+}
+
+func (coordinator *leaseObservingCoordinator) ReportResult(
+	ctx context.Context,
+	result Result,
+) error {
+	coordinator.stateAtReport = coordinator.manager.State()
+	_, coordinator.activeAtReport = coordinator.manager.ActiveLease()
+	return coordinator.stubCoordinator.ReportResult(ctx, result)
+}
+
+func TestLaunchFailureKeepsLeaseActiveUntilReported(t *testing.T) {
+	fixedNow := time.Date(2026, time.October, 19, 12, 0, 0, 0, time.UTC)
+	coordinator := &leaseObservingCoordinator{}
+	manager := NewManager(
+		&stubAllowlist{allowed: true},
+		&stubContainerEngine{err: errors.New("runtime unavailable")},
+		coordinator,
+	)
+	manager.now = func() time.Time { return fixedNow }
+	coordinator.manager = manager
+
+	_ = manager.ReceiveOffer(context.Background(), Offer{
+		ID:          "lease-1",
+		ImageDigest: "sha256:approved",
+		ExpiresAt:   fixedNow.Add(time.Minute),
+	})
+
+	if coordinator.stateAtReport != StateRunning {
+		t.Errorf("State() during ReportResult = %q, want %q", coordinator.stateAtReport, StateRunning)
+	}
+	if !coordinator.activeAtReport {
+		t.Error("ActiveLease() during ReportResult exists = false, want true")
+	}
+	if manager.State() != StateIdle {
+		t.Errorf("State() after failure = %q, want %q", manager.State(), StateIdle)
+	}
+}
+
 type controlledWorkload struct {
 	code    int
 	waitErr error

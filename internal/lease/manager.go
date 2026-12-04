@@ -133,18 +133,18 @@ func (manager *Manager) ReceiveOffer(ctx context.Context, offer Offer) error {
 	}
 	if err != nil {
 		launchErr := fmt.Errorf("launch lease workload: %w", err)
-		if workload == nil {
-			manager.clearActiveLease()
-		}
-
 		outcome := OutcomeFailed
 		if !manager.now().Before(offer.ExpiresAt) {
 			outcome = OutcomeExpired
 		}
-		if reportErr := manager.coordinator.ReportResult(ctx, Result{
+		reportErr := manager.coordinator.ReportResult(ctx, Result{
 			LeaseID: offer.ID,
 			Outcome: outcome,
-		}); reportErr != nil {
+		})
+		if workload == nil {
+			manager.clearActiveLease()
+		}
+		if reportErr != nil {
 			return errors.Join(
 				launchErr,
 				fmt.Errorf("report lease launch failure: %w", reportErr),

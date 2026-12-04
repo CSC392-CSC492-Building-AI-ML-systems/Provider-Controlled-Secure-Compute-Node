@@ -158,7 +158,7 @@ The probe ids are fixed. A probe with no implementation registered reports
 | `policy_gateway` | Security & Policy Gateway | Validate container allowlist & pinned SHA-256 digest match | Host Daemon | container-security |
 | `rootless_podman_cdi` | Rootless Podman + GPU | Check prerequisites for NVIDIA CDI or AMD/Intel Vulkan passthrough | Container Boundary | capability |
 | `privilege_dropping` | Kernel Privilege Dropping | Enforce --cap-drop=ALL and --security-opt no-new-privileges | Container Security | container-security |
-| `model_mount` | GGUF Model Storage Mount | Verify read-only bind mount on /var/cache/models:/models:ro | Filesystem Isolation | capability |
+| `model_mount` | GGUF Model Storage Mount | Verify read-only model volume ollama-models:/models:ro | Filesystem Isolation | capability |
 | `lan_isolation` | Host LAN Network Isolation | Block 192.168.0.0/16 & 10.0.0.0/8; permit overlay/loopback only | Network Policy | security-hardening |
 | `ipc_socket` | Local IPC Provider Socket | Verify /tmp/gpu-agent.sock permissions are 0600 (owner only) | Local Ownership | heartbeat-lease |
 

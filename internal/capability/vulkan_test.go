@@ -67,6 +67,26 @@ memoryTypes: count = 1
 	}
 }
 
+func TestSelectVulkanGPURejectsEmptyAndUnmatchedLists(t *testing.T) {
+	gpu := VulkanGPU{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}, Access: VulkanPublicAccess}
+	for _, tc := range []struct {
+		name     string
+		gpus     []VulkanGPU
+		selected string
+	}{
+		{"no GPUs and no selection", nil, ""},
+		{"no GPUs with selection", nil, "/dev/dri/renderD128"},
+		{"selection matches no GPU", []VulkanGPU{gpu}, "/dev/dri/renderD129"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected, _, err := SelectVulkanGPU(tc.gpus, tc.selected, "crun", false)
+			if err == nil || selected.RenderNode != "" {
+				t.Fatalf("SelectVulkanGPU = %+v, err=%v", selected, err)
+			}
+		})
+	}
+}
+
 func TestSelectVulkanGPUForContainerIdentity(t *testing.T) {
 	acl := VulkanGPU{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD128"}, Access: VulkanProviderAccess}
 	group := VulkanGPU{GPU: dashboard.GPU{RenderNode: "/dev/dri/renderD129"}, Access: VulkanGroupAccess}

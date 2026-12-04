@@ -62,9 +62,11 @@ func startDashboard(
 	probes := []dashboard.Probe{
 		capability.CapabilityDiscoveryProbe{Collect: caps.Capabilities},
 		capability.RootlessPodmanCDIProbe{VulkanUseProviderUID: opts.VulkanUseProviderUID, GPUDevice: opts.GPUDevice},
-		capability.ModelMountProbe{},
+		containerengine.ModelVolumeProbe{},
 		allowlist.PolicyProbe{Checker: checker},
 		containerengine.PrivilegeDroppingProbe{},
+		containerengine.LANIsolationProbe{},
+		capability.OverlayNetworkProbe{},
 		control.IPCProbe{SocketPath: socketPath},
 		leaseStateProbe{Manager: manager},
 	}

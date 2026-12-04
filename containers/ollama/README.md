@@ -15,9 +15,9 @@ software that runs on a provider node.
 | --- | --- |
 | Job runner (`jobrunner/`) | Unit-tested with `go test` against a fake Ollama server |
 | Image build, provisioning, job and serve modes | Verified on Linux with rootless Podman and CPU inference |
-| GPU inference | Verified on Intel Iris Xe using Vulkan. AMD Vulkan and NVIDIA CDI require hardware verification. |
+| GPU inference | Verified on Intel Iris Xe using Vulkan and on NVIDIA GeForce RTX 2070 using direct device mounts and CDI with Podman 5.3.0 and crun 1.31. AMD Vulkan requires hardware verification. |
 | Image distribution | Digest-pinned push and pull verified with a local TLS registry |
-| Node-agent integration | Verified with a requester prompt and structured CPU and Intel GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
+| Node-agent integration | Verified with a requester prompt and structured CPU, Intel GPU and NVIDIA CDI GPU results through the running node agent (see [the requester guide](../../docs/requester-jobs.md)) |
 
 The first step on a Linux host with rootless Podman is to run
 [`smoke-test.sh`](#smoke-test) and fix anything it reports. Podman on macOS
@@ -254,6 +254,10 @@ The agent passes only the selected device to the container.
    apply. The dashboard's GPU readiness probe checks the render-node access
    prerequisites for the configured mode.
 
+   The flag only applies when no better access exists. A render node that is
+   world-accessible, or that grants the provider's supplemental groups under
+   `crun`, keeps using that path and the UID mapping is not applied.
+
 The selected GPU must support the Vulkan backend and have enough memory for
 full model offload. Integrated GPUs use shared memory. The capacity reported
 by host Vulkan can exceed the memory available to a job.
@@ -261,7 +265,7 @@ by host Vulkan can exceed the memory available to a job.
 ### NVIDIA host setup
 
 1. Install the NVIDIA driver and confirm `nvidia-smi` works on the host.
-2. Install the NVIDIA Container Toolkit by following NVIDIA's instructions
+2. For CDI mode, install the NVIDIA Container Toolkit by following NVIDIA's instructions
    for adding its apt repository, then:
 
    ```sh
@@ -278,8 +282,19 @@ by host Vulkan can exceed the memory available to a job.
    The list should include `nvidia.com/gpu=0` and `nvidia.com/gpu=all`.
    Regenerate the file after every driver upgrade.
 
-Podman 4.1 or newer reads `/etc/cdi` automatically. No change to the
-container's capabilities or privileges is needed.
+Podman supports CDI starting with version 4.1 and reads `/etc/cdi`
+automatically. Compatibility with newer CDI spec fields depends on the Podman
+version: Podman 4.9.3 rejected `additionalGids` in NVIDIA Container Toolkit
+1.20.2's v0.7 spec, while Podman 5.3.0 accepted it. Podman 5.3.0 emits OCI
+spec 1.2.0; crun 1.14.1 did not recognize that version, while crun 1.31 worked.
+If an older crun remains at `/usr/bin/crun`, select the newer one with
+`[engine.runtimes]` and `crun = ["/usr/local/bin/crun"]` in `containers.conf`.
+On Ubuntu 24.04, a Podman installed outside `/usr/bin` also needs an AppArmor
+profile that allows user namespaces; without one, rootless commands can fail
+with `failed to reexec: Permission denied`.
+No change to the container's capabilities or privileges is needed. The
+direct-device smoke-test mode below does not use or modify the CDI
+specification.
 
 ### Run an image directly with NVIDIA CDI
 
@@ -303,6 +318,22 @@ To run the NVIDIA image smoke test:
 ```sh
 SMOKE_GPU=1 containers/ollama/smoke-test.sh
 ```
+
+For rootless Podman installations that cannot use the generated NVIDIA CDI
+specification, the smoke test also supports direct device and driver-library
+mounts. This mode does not modify system CDI files or require `sudo`:
+
+```sh
+SMOKE_GPU=1 SMOKE_GPU_MODE=nvidia-direct \
+  SMOKE_CGROUPNS=host containers/ollama/smoke-test.sh
+```
+
+`SMOKE_GPU_INDEX` selects the `/dev/nvidia*` device (default `0`). Direct mode
+uses the host linker cache to locate NVIDIA libraries and mounts them
+read-only. `SMOKE_CGROUPNS=host` is a workaround for hosts where rootless
+`nomap` containers cannot create a private cgroup namespace; it shares the
+host cgroup namespace and weakens that isolation boundary. Leave
+`SMOKE_CGROUPNS` unset when the private namespace works.
 
 ### Troubleshooting
 

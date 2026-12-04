@@ -87,8 +87,8 @@ The three probes implement the shared dashboard probe interface:
   reports no probe errors.
 - `rootless_podman_cdi` passes only when Podman is installed and rootless and
   CDI is available.
-- `model_mount` passes only when `/var/cache/models` exists and is readable as
-  a directory.
+- `model_mount` passes only when Podman can inspect the `ollama-models` volume
+  that inference workloads mount read-only at `/models`.
 
 Probe dependencies are injected where they affect external state, allowing
 the probe logic to be evaluated independently of the host machine.

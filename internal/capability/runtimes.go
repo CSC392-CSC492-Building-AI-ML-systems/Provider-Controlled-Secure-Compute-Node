@@ -86,7 +86,7 @@ func detectPodman(ctx context.Context) (dashboard.PodmanInfo, error) {
 
 	// Exec to get host info of podman program
 	output, err := exec.CommandContext(ctx, path, "--remote=false", "info", "--format", "json").Output()
-	
+
 	// If any error, return empty podman with resulting error
 	if err != nil {
 		return dashboard.PodmanInfo{}, fmt.Errorf("run podman info: %w", err)
@@ -119,7 +119,7 @@ func detectPodman(ctx context.Context) (dashboard.PodmanInfo, error) {
 	if ociRuntime == "" {
 		return dashboard.PodmanInfo{}, fmt.Errorf("parse podman info JSON: host.ociRuntime.name is missing")
 	}
-	
+
 	return dashboard.PodmanInfo{
 		Installed:  true,
 		Version:    strings.TrimSpace(info.Version.Version),

@@ -96,8 +96,9 @@ at 64 KiB, removed along with the container; default execution keeps logging off
 
 ## Container policy and cleanup
 
-- Local rootless Podman only, with UID/GID `65534:65534` and `--userns=nomap`
-  by default. Providers can explicitly map their UID/GID for
+- Local rootless Podman only, with UID/GID `65534:65534` and Podman's default
+  rootless user namespace (`--userns=nomap` fails on Podman 4.9.3). Providers
+  can explicitly map their UID/GID for
   [Vulkan device ACLs](../containers/ollama/README.md#amd-and-intel-host-setup).
 - All Linux capabilities dropped (`--cap-drop=ALL`); no privilege escalation
   (`--security-opt=no-new-privileges`); Podman's default seccomp and

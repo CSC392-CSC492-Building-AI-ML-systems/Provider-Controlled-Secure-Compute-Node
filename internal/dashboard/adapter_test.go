@@ -86,9 +86,9 @@ func TestAgentAdapterDefaultProviderID(t *testing.T) {
 
 func TestMapLeaseState(t *testing.T) {
 	cases := map[lease.State]AgentState{
-		lease.StateIdle:     StateIdle,
-		lease.StateRunning:  StateBusy,
-		lease.StateDraining: StateDrain,
+		lease.StateIdle:      StateIdle,
+		lease.StateRunning:   StateBusy,
+		lease.StateDraining:  StateDrain,
 		lease.State("other"): StateIdle,
 	}
 	for in, want := range cases {
