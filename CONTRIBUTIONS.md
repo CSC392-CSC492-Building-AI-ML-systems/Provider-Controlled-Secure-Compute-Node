@@ -11,13 +11,13 @@ consolidated.
 
 ### Peter Nguyen
 
+- Researched tools and commands used to obtain information about capability-discovery
 - Contributed early capability-discovery and dashboard groundwork, including
   wiring discovery results into the dashboard and exploring runtime reporting
   and job-execution/control components.
 - Worked on the Ollama smoke-test flow, including a GPU-oriented Podman test
   path and documenting how to save test output.
-- Updated the AI-use table and Ollama documentation with the latest reported
-  NVIDIA CDI and Podman/crun verification.
+- Created detailed instructions pertaining to testing compute node features and functionality's correctness
 
 ### Bhavya Saini
 
