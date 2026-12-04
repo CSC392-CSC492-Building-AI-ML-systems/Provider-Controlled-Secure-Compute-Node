@@ -40,27 +40,40 @@ consolidated.
 
 ### Guneev Pannu
 
-- With Cursor and Codex assistance, contributed major parts of the node's
-  runtime path: rootless Podman workload execution, container isolation and
-  cleanup, lease supervision, and the single-offer and interactive node-agent
-  workflows.
+- With Cursor and Codex assistance, contributed to rootless Podman workload
+  execution, container isolation and cleanup, lease supervision, and the
+  single-offer and interactive node-agent workflows. ([Podman execution](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/be722bc),
+  [interactive CLI](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/1ed5e66), [CLI validation](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/cdb12bb))
 - Developed the coordinator client and heartbeat loop, including heartbeat
   result handling and behavior when the coordinator is unavailable.
+  ([Coordinator client](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/27fa698), [heartbeat](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/c508f48),
+  [heartbeat results](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/6cde2ee))
 - Built and improved provider inference and requester submission flows,
   including bearer-authenticated job submission, TLS for non-loopback listeners,
   streamed decisions and results, Ollama model verification and readiness,
   persistent drain/reclaim behavior, and lease-expiry reporting.
+  ([Job submission](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/6a71075), [inference and reclaim](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/85665f3),
+  [drain](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/f8ae8de), [expiry](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/c80530e),
+  [readiness](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/b05bdc1))
 - Expanded GPU support and readiness reporting, including NVIDIA CDI
   compatibility, provider-selected device and render-node access checks,
   and AMD/Intel Vulkan discovery and inference paths.
+  ([Vulkan support](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/2ba46cc), [render-node access](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/323dcae),
+  [NVIDIA CDI aliases](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/f9335a7))
 - Added or updated tests and operational documentation for Podman execution,
   GPU handling, requester jobs, and provider setup.
-- Personally verified the rootless Podman hello workload completed successfully.
-  Requested AI review of PR #40's recovery changes; the review identified
-  reporting and pending-result risks that were addressed in the PR.
+  ([Podman tests and documentation](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/bb0aeea),
+  [requester guide and smoke test](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/f8ace10),
+  [GPU tests and documentation](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/2ba46cc))
+- Personally verified the rootless Podman hello workload completed successfully
+  ([smoke-test commit](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/bb0aeea); verification attribution in the
+  [AI usage log](docs/AI_USAGE.md)). Requested AI review of PR #40's recovery
+  changes; the review identified reporting and pending-result risks that were
+  addressed in the PR ([review](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/pull/40#pullrequestreview-6143508777)).
 - Used Cursor and Codex for implementation, documentation, tests, and reviews
   across this work. Codex agents also tested CPU and Intel GPU inference; the
-  [AI usage log](docs/AI_USAGE.md) records their roles and verification details.
+  [AI usage log](docs/AI_USAGE.md) records their roles and verification details
+  ([AI attribution commit](https://github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/commit/b5c71b7)).
 
 ### Jayant Saini
 
