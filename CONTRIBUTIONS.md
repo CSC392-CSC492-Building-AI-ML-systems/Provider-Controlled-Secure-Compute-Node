@@ -11,10 +11,11 @@ consolidated.
 
 ### Peter Nguyen
 
-- Researched tools and commands used to obtain information about capability-discovery
+- Researched tools and commands used to obtain information about capability-discovery.
 - Contributed early capability-discovery and dashboard groundwork, including
   wiring discovery results into the dashboard and exploring runtime reporting
   and job-execution/control components.
+- Configured technical tools and dependencies on lab machine for testing.
 - Worked on the Ollama smoke-test flow, including a GPU-oriented Podman test
   path and documenting how to save test output.
 - Created detailed instructions pertaining to testing compute node features and functionality's correctness
