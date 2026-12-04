@@ -11,13 +11,13 @@ consolidated.
 
 ### Peter Nguyen
 
+- Researched tools and commands used to obtain information about capability-discovery
 - Contributed early capability-discovery and dashboard groundwork, including
   wiring discovery results into the dashboard and exploring runtime reporting
   and job-execution/control components.
 - Worked on the Ollama smoke-test flow, including a GPU-oriented Podman test
   path and documenting how to save test output.
-- Updated the AI-use table and Ollama documentation with the latest reported
-  NVIDIA CDI and Podman/crun verification.
+- Created detailed instructions pertaining to testing compute node features and functionality's correctness
 
 ### Bhavya Saini
 
@@ -68,14 +68,29 @@ consolidated.
 
 ### Anas Habib
 
-- Built the coordinator-facing lease reporting path, mapping provider lease
-  acceptance, rejection, and completion outcomes to coordinator requests.
-- Implemented coordinator registration/heartbeat and lease-endpoint tests,
-  including behavior for disconnected or dropping coordinators.
-- Created the Ollama inference container and job contract, including approved
-  model provisioning and verification, unprivileged execution, GPU-inference
-  checks, image publishing support, and smoke tests.
-- Added tests and documentation for the coordinator and container workflows.
+- Built the node's lease-receiving foundation: scaffolded the lease management
+  components, validated incoming offers, reported rejected offers, recorded
+  accepted lease details, launched accepted workloads, enforced a single active
+  lease, and recovered from workload launch failures.
+- Created the base Ollama inference container and the approved TinyLlama model
+  provisioning, hashing model weights before accepting them, removing
+  downloads that fail verification, and verifying the decoded model manifest.
+- Defined the inference job contract for the Ollama container, running one job
+  per container as an unprivileged user, adding GPU inference with CPU-fallback
+  detection, fixing a job-runner hang when Ollama exits before it is ready, and
+  adding a script that publishes the image and prints its allowlist entry.
+- Built the coordinator-facing lease reporting path, integrating the
+  coordinator client and mapping lease acceptance, rejection reasons, and
+  results to coordinator requests.
+- Implemented coordinator-loss handling: rejecting new offers and stopping new
+  work while the coordinator is lost, adding `OnRegistered` and `OnRecovered`
+  heartbeat hooks, and adding the `-serve` flag that runs the node agent as a
+  daemon.
+- Added tests and documentation across this work, including an end-to-end
+  Ollama smoke test, registration/heartbeat and lease-endpoint tests,
+  disconnected lease-manager and dropping-coordinator tests, documentation of
+  the Ollama image's test coverage and coordinator-loss behavior, and the
+  matching AI-use records.
 
 ### Sanjay Ram
 
