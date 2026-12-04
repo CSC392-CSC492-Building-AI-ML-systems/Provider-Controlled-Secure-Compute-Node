@@ -8,9 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/lease"
 )
+
+// rootPrefix starts every workspace directory name.
+const rootPrefix = "compute-node-job-"
 
 const (
 	inputDirectoryMode  = 0o755
@@ -44,7 +48,7 @@ func New(baseDir string) (*Workspace, error) {
 		return nil, fmt.Errorf("workspace parent %q is not a directory", baseDir)
 	}
 
-	root, err := os.MkdirTemp(baseDir, "compute-node-job-")
+	root, err := os.MkdirTemp(baseDir, rootPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("create workspace: %w", err)
 	}
@@ -107,4 +111,37 @@ func (workspace *Workspace) Remove() error {
 		workspace.removeErr = os.RemoveAll(workspace.root)
 	})
 	return workspace.removeErr
+}
+
+// RemoveStale deletes workspaces left below baseDir (the host's temporary
+// directory when empty) by an agent that exited before removing them, and
+// returns their paths. Call it only at startup, before any lease is accepted,
+// and after their containers are gone: it cannot tell a stale workspace from
+// one in use. Only real directories owned by the current user are removed;
+// symlinks and other users' workspaces are skipped.
+func RemoveStale(baseDir string) ([]string, error) {
+	if baseDir == "" {
+		baseDir = os.TempDir()
+	}
+	matches, err := filepath.Glob(filepath.Join(baseDir, rootPrefix+"*"))
+	if err != nil {
+		return nil, fmt.Errorf("find stale workspaces: %w", err)
+	}
+	var removed []string
+	var errs []error
+	for _, path := range matches {
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int(stat.Uid) != os.Getuid() {
+			continue
+		}
+		if err := os.RemoveAll(path); err != nil {
+			errs = append(errs, fmt.Errorf("remove stale workspace: %w", err))
+			continue
+		}
+		removed = append(removed, path)
+	}
+	return removed, errors.Join(errs...)
 }

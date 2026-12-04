@@ -550,3 +550,61 @@ func TestOptionalContainerOutput(t *testing.T) {
 		t.Fatal("logs prevented cleanup")
 	}
 }
+
+func TestRemoveOrphansRemovesOnlyJobContainers(t *testing.T) {
+	engine := testEngine(t)
+	orphan := "compute-node-" + strings.Repeat("ab", 16)
+	stopped := "compute-node-" + strings.Repeat("0f", 16)
+	var calls [][]string
+	engine.run = func(_ context.Context, args ...string) (string, error) {
+		calls = append(calls, args)
+		if args[0] == "ps" {
+			// A provider container that only shares the prefix must survive.
+			return orphan + "\ncompute-node-dashboard\n" + stopped + "\n", nil
+		}
+		return "", nil
+	}
+	removed, err := engine.RemoveOrphans(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(removed, []string{orphan, stopped}) {
+		t.Fatalf("removed = %v", removed)
+	}
+	want := [][]string{
+		{"ps", "--all", "--filter", "name=^compute-node-", "--format", "{{.Names}}"},
+		{"rm", "--force", "--ignore", "--time=0", "--", orphan},
+		{"rm", "--force", "--ignore", "--time=0", "--", stopped},
+	}
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatalf("calls = %v", calls)
+	}
+}
+
+func TestRemoveOrphansReportsFailures(t *testing.T) {
+	engine := testEngine(t)
+	engine.run = func(_ context.Context, args ...string) (string, error) {
+		return "", errors.New("podman unavailable")
+	}
+	if _, err := engine.RemoveOrphans(context.Background()); err == nil {
+		t.Fatal("RemoveOrphans succeeded without Podman")
+	}
+
+	first, second := "compute-node-"+strings.Repeat("1", 32), "compute-node-"+strings.Repeat("2", 32)
+	engine.run = func(_ context.Context, args ...string) (string, error) {
+		switch {
+		case args[0] == "ps":
+			return first + "\n" + second + "\n", nil
+		case args[len(args)-1] == first:
+			return "", errors.New("container is busy")
+		}
+		return "", nil
+	}
+	removed, err := engine.RemoveOrphans(context.Background())
+	if err == nil || !strings.Contains(err.Error(), first) {
+		t.Fatalf("err = %v, want the failed container named", err)
+	}
+	if !reflect.DeepEqual(removed, []string{second}) {
+		t.Fatalf("removed = %v; one failure must not stop the sweep", removed)
+	}
+}

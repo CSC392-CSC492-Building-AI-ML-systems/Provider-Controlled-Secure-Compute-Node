@@ -86,15 +86,46 @@ See [Provider controls — reclaim](provider-controls.md#reclaim).
 
 ## Agent crash / SIGTERM
 
-**Symptom:** `node-agent` is killed while a container runs.
+**Symptom:** `node-agent` is stopped or killed while a job runs.
 
 **Expected behavior:**
 
-1. Context cancellation cancels the active wait and attempts container removal.
-2. After an unclean exit, stopped containers named `compute-node-*` may remain;
-   the provider removes them before starting a new agent on the same host.
-3. Durable crash recovery and orphan sweeping are listed as later operational
-   work in [way-forward](way-forward.md).
+1. On SIGTERM or Ctrl-C, context cancellation cancels the active wait and
+   removes the container and its job files before the agent exits.
+2. An unclean exit (crash, `SIGKILL`, power loss) can leave the container,
+   its job files, and a lease with no result. While a lease is active,
+   `node-agent -serve` keeps its ID in `active-lease.json`, next to the
+   control socket. The file is removed once the lease's result is reported.
+3. When `node-agent -serve` next starts, before it takes any command or
+   offer, it:
+   1. force-removes every container named `compute-node-` followed by 32 hex
+      digits, running or stopped. Other containers are left alone.
+   2. deletes the provider's leftover `compute-node-job-*` job directories in
+      the temporary directory.
+   3. reports the lease in `active-lease.json` as `outcome=failed` with no
+      exit code, through the same reporter the lease manager uses. Today that
+      is the local JSON-line output only: `serve` does not yet send lease
+      results to the coordinator (L3–L7 in [way-forward](way-forward.md)), so
+      recovery inherits that. Once the coordinator reporter is wired in, this
+      report follows it, mapped to `RUNTIME_ERROR`.
+   Each step is logged with a `recovery:` prefix, and `gpu-ctl status` shows
+   the failed lease as the last result.
+4. If a leftover container cannot be removed, the agent refuses to start and
+   says so, since the container may still hold the GPU. Remove it with
+   `podman rm --force` and start again. If Podman is not installed, the
+   container check is skipped. If the failed report cannot be delivered, the
+   agent starts but refuses new leases, retrying the report on each offer
+   until it succeeds. The journal keeps the lease, so the next start reports
+   it again if the agent exits first.
+
+Recovery runs only in `-serve` mode, which holds the control socket, so only
+one agent recovers at a time. Do not run the single-offer `node-agent` (stdin)
+while starting `-serve`: recovery cannot tell its container from an orphan.
+
+**How to exercise locally:** start `node-agent -serve`, run a long job with
+`gpu-ctl run`, `kill -9` the agent, then start it again. The logs show the
+removed container and the failed lease, and `podman ps -a --filter
+name=compute-node-` is empty.
 
 ## Coordinator reports / connectivity failures
 

@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -27,7 +28,9 @@ import (
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/coordinator"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/dashboard"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/jobpush"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/jobworkspace"
 	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/lease"
+	"github.com/CSC392-CSC492-Building-AI-ML-systems/Provider-Controlled-Secure-Compute-Node/internal/recovery"
 )
 
 func main() {
@@ -116,6 +119,55 @@ func main() {
 // discover is the capability discovery serve registers with; tests replace it.
 var discover discoverFunc = discoverCapabilities
 
+// startupSweeps removes job containers and job files left by an agent that
+// exited without cleaning up. Tests replace it so they never touch the
+// host's real containers or job files.
+var startupSweeps = func(engine *containerengine.Engine) recovery.Startup {
+	return recovery.Startup{
+		RemoveContainers: engine.RemoveOrphans,
+		RemoveWorkspaces: func() ([]string, error) { return jobworkspace.RemoveStale("") },
+	}
+}
+
+// agentResourceLockPath is shared by all node-agent instances for this user.
+// The lock protects the provider-wide Podman store and temporary workspace
+// directory, which are broader than any one control socket path.
+func agentResourceLockPath() (string, error) {
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("find agent lock directory: %w", err)
+	}
+	return filepath.Join(cacheDir, "compute-node", "agent.lock"), nil
+}
+
+// acquireAgentResourceLock prevents two agents for the same provider user
+// from sweeping or using the shared container/workspace resources at once.
+// The returned file must remain open for the lifetime of the agent.
+func acquireAgentResourceLock(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("create agent lock directory: %w", err)
+	}
+	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("restrict agent lock directory: %w", err)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open agent resource lock: %w", err)
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("restrict agent resource lock: %w", err)
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+			return nil, errors.New("another node agent already owns the provider resources")
+		}
+		return nil, fmt.Errorf("lock agent resources: %w", err)
+	}
+	return file, nil
+}
+
 type serveOptions struct {
 	dashboard dashboardOpts
 	jobPush   jobPushOptions
@@ -145,6 +197,19 @@ func serve(ctx context.Context, cfg config.Config, socketPath string, output io.
 }
 
 func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, workloadOutput io.Writer, logger *log.Logger, heartbeat *agent.Heartbeat, stopOnRegistrationFailure bool, opts serveOptions) error {
+	lockPath, err := agentResourceLockPath()
+	if err != nil {
+		return err
+	}
+	resourceLock, err := acquireAgentResourceLock(lockPath)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = syscall.Flock(int(resourceLock.Fd()), syscall.LOCK_UN)
+		_ = resourceLock.Close()
+	}()
+
 	dash := opts.dashboard
 	dash.VulkanUseProviderUID = opts.jobPush.vulkanUseProviderUID
 	dash.GPUDevice = opts.jobPush.requiredGPUDevice()
@@ -170,7 +235,10 @@ func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, wo
 	engine := containerengine.New(checker)
 	engine.VulkanUseProviderUID = opts.jobPush.vulkanUseProviderUID
 	engine.Output = workloadOutput
-	manager := lease.NewManager(checker, engine, reporter)
+	// The journal sits next to the control socket: that directory is private,
+	// and holding the socket means no other agent is using it.
+	journal := recovery.NewJournal(filepath.Dir(socketPath), reporter)
+	manager := lease.NewManager(checker, engine, journal)
 	if heartbeat != nil {
 		manager.SetCoordinatorConnected(false)
 	}
@@ -181,6 +249,12 @@ func serveWithHeartbeat(ctx context.Context, path, socketPath string, output, wo
 		return err
 	}
 	defer listener.Close()
+	// Clean up after a previous agent before anything can accept a lease.
+	startup := startupSweeps(engine)
+	startup.Journal, startup.Logger = journal, logger
+	if err := recovery.Run(ctx, startup); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 

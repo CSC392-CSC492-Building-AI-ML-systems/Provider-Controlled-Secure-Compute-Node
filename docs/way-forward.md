@@ -21,6 +21,9 @@ locally through `gpu-ctl` (see [provider controls](provider-controls.md#local-pr
   `node-agent -serve` and `gpu-ctl` over a private Unix socket.
 - P16 coordinator client and `coordinator.LeaseReporter` adapter, with tests.
 - Heartbeat loss reclaims active work and recovery reopens lease admission.
+- Crash recovery: `node-agent -serve` journals the active lease, and at the
+  next start removes leftover job containers and job files and reports the
+  interrupted lease as failed (`internal/recovery`).
 - `gpu-ctl status` shows the latest coordinator status. Removal stops
   heartbeats and lease admission while the local control socket stays open.
 - GitHub Actions CI for Go tests, focused race tests, `go vet`, and web lint/build
@@ -51,7 +54,6 @@ The current tests use fakes and cannot validate those host-level properties.
 ## Later operational work
 
 - Durable result retries.
-- Crash recovery and orphan-container cleanup.
 - Image-cache pruning.
 - Control-action audit logging.
 - Coordinator authentication and authorization.
