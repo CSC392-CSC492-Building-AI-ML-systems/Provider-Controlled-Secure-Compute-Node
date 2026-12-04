@@ -31,6 +31,11 @@ consolidated.
 - Prepared user-facing project material, including the provider setup guide,
   security checklist, failure-case guide, live dashboard instructions, and
   single-machine demo runbook/script.
+- Verified the NVIDIA GPU path end to end on the lab PC with Podman 5.3.0 and
+  crun 1.31, and documented the host setup and results.
+- Fixed lease reporting for launch failures, replaced the model volume probe,
+  added a requester rejection check to the single-machine demo, and fixed the
+  TA runbook paths with a GPU smoke helper.
 
 ### Guneev Pannu
 
