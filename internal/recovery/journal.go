@@ -40,10 +40,12 @@ type Journal struct {
 	next lease.Coordinator
 	now  func() time.Time
 	mu   sync.Mutex
-	// pending is an interrupted lease whose failed result has not been
-	// delivered. The journal file still names it, so no new lease may be
-	// accepted until it is delivered, or the record would be overwritten.
-	pending string
+	// pending is a result that has not been delivered. The journal file still
+	// names its lease, so no new lease may be accepted until it is delivered,
+	// or the record would be overwritten. Keeping the complete result matters
+	// when a completed job's report failed: a retry must preserve its outcome
+	// and exit code instead of converting it into an interrupted failure.
+	pending *lease.Result
 }
 
 // NewJournal keeps its file in dir, which must be private to the provider and
@@ -61,10 +63,14 @@ func (journal *Journal) Path() string { return journal.path }
 // delivery is retried first and the new lease is refused if it fails again.
 func (journal *Journal) ReportAccepted(ctx context.Context, leaseID string) error {
 	journal.mu.Lock()
-	pending := journal.pending
+	var pending *lease.Result
+	if journal.pending != nil {
+		result := *journal.pending
+		pending = &result
+	}
 	journal.mu.Unlock()
-	if pending != "" {
-		if err := journal.ReportInterrupted(ctx, pending); err != nil {
+	if pending != nil {
+		if err := journal.reportPending(ctx, *pending); err != nil {
 			return fmt.Errorf("refusing new lease until the interrupted lease is reported: %w", err)
 		}
 	}
@@ -86,8 +92,9 @@ func (journal *Journal) ReportRejected(ctx context.Context, leaseID string, reas
 // new leases are blocked until the result can be delivered.
 func (journal *Journal) ReportResult(ctx context.Context, result lease.Result) error {
 	if err := journal.next.ReportResult(ctx, result); err != nil {
+		resultCopy := result
 		journal.mu.Lock()
-		journal.pending = result.LeaseID
+		journal.pending = &resultCopy
 		journal.mu.Unlock()
 		return err
 	}
@@ -123,18 +130,33 @@ func (journal *Journal) Interrupted() (string, error) {
 // exit code. If the report fails, the record is kept for the next start and
 // new leases are refused until a retry succeeds.
 func (journal *Journal) ReportInterrupted(ctx context.Context, leaseID string) error {
-	if err := journal.next.ReportResult(ctx, lease.Result{LeaseID: leaseID, Outcome: lease.OutcomeFailed}); err != nil {
-		journal.mu.Lock()
-		journal.pending = leaseID
-		journal.mu.Unlock()
-		return fmt.Errorf("report interrupted lease %s: %w", leaseID, err)
-	}
+	return journal.reportPending(ctx, lease.Result{LeaseID: leaseID, Outcome: lease.OutcomeFailed})
+}
+
+// reportPending retries an in-memory result when one exists for leaseID.
+// Otherwise it reports the lease as interrupted, which intentionally has no
+// exit code because the agent may have exited before the job finished.
+func (journal *Journal) reportPending(ctx context.Context, interrupted lease.Result) error {
+	result := interrupted
 	journal.mu.Lock()
-	if journal.pending == leaseID {
-		journal.pending = ""
+	if journal.pending != nil && journal.pending.LeaseID == interrupted.LeaseID {
+		result = *journal.pending
 	}
 	journal.mu.Unlock()
-	return journal.clear(leaseID)
+
+	if err := journal.next.ReportResult(ctx, result); err != nil {
+		journal.mu.Lock()
+		resultCopy := result
+		journal.pending = &resultCopy
+		journal.mu.Unlock()
+		return fmt.Errorf("report interrupted lease %s: %w", result.LeaseID, err)
+	}
+	journal.mu.Lock()
+	if journal.pending != nil && journal.pending.LeaseID == result.LeaseID {
+		journal.pending = nil
+	}
+	journal.mu.Unlock()
+	return journal.clear(result.LeaseID)
 }
 
 // write replaces the journal atomically, so a crash leaves the old record or

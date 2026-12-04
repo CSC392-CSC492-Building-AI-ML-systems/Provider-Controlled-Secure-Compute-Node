@@ -140,8 +140,40 @@ func TestJournalRetriesFailedResultBeforeAcceptingNewLease(t *testing.T) {
 		t.Fatalf("Interrupted() = %q; want the new lease after retry", got)
 	}
 	if len(next.results) < 2 || next.results[1].LeaseID != "lease-1" ||
-		next.results[1].Outcome != lease.OutcomeFailed {
-		t.Fatalf("results = %+v; want a failed retry for lease-1", next.results)
+		next.results[1].Outcome != lease.OutcomeCompleted {
+		t.Fatalf("results = %+v; want the original completed result for lease-1", next.results)
+	}
+}
+
+func TestJournalRetriesOriginalResultAndExitCode(t *testing.T) {
+	next := &fakeReporter{resultErr: errors.New("coordinator down")}
+	journal := NewJournal(t.TempDir(), next)
+	ctx := context.Background()
+	exitCode := 23
+	original := lease.Result{
+		LeaseID:  "lease-1",
+		Outcome:  lease.OutcomeFailed,
+		ExitCode: &exitCode,
+	}
+
+	if err := journal.ReportAccepted(ctx, original.LeaseID); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.ReportResult(ctx, original); err == nil {
+		t.Fatal("ReportResult unexpectedly succeeded")
+	}
+
+	next.resultErr = nil
+	if err := journal.ReportAccepted(ctx, "lease-2"); err != nil {
+		t.Fatal(err)
+	}
+	if len(next.results) < 2 {
+		t.Fatalf("results = %+v; want the original result to be retried", next.results)
+	}
+	retry := next.results[1]
+	if retry.LeaseID != original.LeaseID || retry.Outcome != original.Outcome ||
+		retry.ExitCode == nil || *retry.ExitCode != exitCode {
+		t.Fatalf("retry = %+v; want the original result and exit code %d", retry, exitCode)
 	}
 }
 
